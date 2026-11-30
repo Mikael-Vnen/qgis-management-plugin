@@ -1,0 +1,74 @@
+from qgis.core import QgsExpression, QgsVectorLayer
+
+
+class RuleError(ValueError):
+    def __init__(self, code, path, **params):
+        self.code = code
+        self.path = path
+        self.params = params
+        super().__init__(f"{code} at {path}")
+
+
+def compile_rule(rule: dict, available_fields: set[str]) -> str:
+    if not isinstance(rule, dict) or "root" not in rule:
+        raise RuleError("rule.invalidDocument", "$")
+
+    print(rule, "\n '''''''''''''''''''' \n", available_fields)
+
+    version = rule.get("version")
+    if type(version) is not int or version != 1:
+        raise RuleError("rule.unsupportedVersion", "version")
+
+    def compile_node(node, path):
+        match node:
+            case {"op": "field", "name": str() as name}:
+                if name not in available_fields:
+                    raise RuleError("rule.unknownField", path, name=name)
+                return QgsExpression.quotedColumnRef(name)
+
+            case {"op": "literal", "value": str() as value}:
+                return QgsExpression.quotedValue(value)
+
+            case {"op": "equals", "left": left, "right": right}:
+                lhs = compile_node(left, f"{path}.left")
+                rhs = compile_node(right, f"{path}.right")
+                return f"({lhs} = {rhs})"
+
+            case {"op": "if", "when": condition, "then": yes, "else": no}:
+                test = compile_node(condition, f"{path}.when")
+                yes_expr = compile_node(yes, f"{path}.then")
+                no_expr = compile_node(no, f"{path}.else")
+                return f"if({test}, {yes_expr}, {no_expr})"
+
+            case _:
+                raise RuleError("rule.invalidNode", path)
+
+    return compile_node(rule["root"], "root")
+
+
+def p_preview_rule(project, layer_id: str, rule: dict) -> dict:
+    layer = project.mapLayer(layer_id)
+
+    if layer is None:
+        return {
+            "expression": None,
+            "error": {"code": "layer.notFound", "path": "layerId", "params": {}},
+        }
+
+    if not isinstance(layer, QgsVectorLayer) or not layer.isValid():
+        return {
+            "expression": None,
+            "error": {"code": "layer.invalidVector", "path": "layerId", "params": {}},
+        }
+
+    available_fields = {field.name() for field in layer.fields()}
+
+    try:
+        expression = compile_rule(rule, available_fields)
+    except RuleError as err:
+        return {
+            "expression": None,
+            "error": {"code": err.code, "path": err.path, "params": err.params},
+        }
+
+    return {"expression": expression, "error": None}
