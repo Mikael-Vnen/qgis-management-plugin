@@ -71,6 +71,7 @@ export default function LayerPage({ layer, onBack }) {
           fieldName={fieldName}
           loading={editorBusy}
           onLoadingChange={setEditorBusy}
+          fields={fields}
           />
         )}
       </section>

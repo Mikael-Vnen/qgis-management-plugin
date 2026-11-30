@@ -1,7 +1,9 @@
 import { useState, useEffect, useCallback } from 'react'
+import RuleBuilder from './RuleBuilder.jsx'
 import {
   qgisReadFieldSettings,
   qgisSetFieldDefault,
+  qgisPreviewRule,
 } from '../../qgisBridge.js'
 
 export default function DefaultValueEditor({
@@ -9,6 +11,7 @@ export default function DefaultValueEditor({
   fieldName,
   loading,
   onLoadingChange,
+  fields
 }) {
   const [defaults, setDefaults] = useState(null)
   const [defaultsError, setDefaultError] = useState('')
@@ -25,7 +28,23 @@ export default function DefaultValueEditor({
     defaultRule !== undefined
   )
 
-  async function applyFieldDefault(expression, applyOnUpdate) {
+  async function previewField() {
+    const rule = {
+      version: 1,
+      root: { op: 'field', name: fieldName },
+    }
+
+    setPreviewText('Previewing…')
+
+    try {
+      const { expression, error } = await qgisPreviewRule(layerId, rule)
+      setPreviewText(error ? JSON.stringify(error, null, 2) : expression)
+    } catch (err) {
+      setPreviewText(err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  async function applyFieldDefault(expression, applyOnUpdate, clearDefault = false) {
 
     if (loading) return
 
@@ -45,6 +64,7 @@ export default function DefaultValueEditor({
         fieldName,
         expression,
         applyOnUpdate,
+        clearDefault,
     )
 
     if (result.error !== null) {
@@ -113,6 +133,19 @@ export default function DefaultValueEditor({
           Refresh default value
         </button>
 
+        {/*<RuleBuilder layerId={layerId} fields={fields ?? []} /> */}
+
+        <RuleBuilder
+          layerId={layerId}
+          fields={fields}
+          onUseExpression={(expression) => {
+            setExpressionDraft(expression)
+            setSaveMessage('')
+            setDefaultError('')
+          }}
+        />
+
+
         {defaultsError && <p id="field-defaults-error" className="error-text" role="alert"> {defaultsError}</p>}
        
         {defaults === null ? (
@@ -128,12 +161,12 @@ export default function DefaultValueEditor({
           </div>
         )}
 
+
         {canEditDefault && (
           <fieldset disabled={loading} className="align-left">
             <legend bold>Edit default value</legend>
-
+            <label htmlFor="default-expression"> QGIS expression</label>
             <div>
-              <label htmlFor="default-expression"> QGIS expression</label>
               <textarea
                 id="default-expression"
                 rows={3}
@@ -173,7 +206,7 @@ export default function DefaultValueEditor({
               <button
                 type="button"
                 disabled={defaultRule === null}
-                onClick={() => applyFieldDefault('', false)}
+                onClick={() => applyFieldDefault('', false, true)}
                 >
                 Clear default
               </button>
