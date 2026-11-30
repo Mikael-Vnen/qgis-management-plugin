@@ -48,7 +48,14 @@ def p_read_field_settings(project, layer_id, field_names, setting_keys):
     return {"settings": settings, "error": None}
 
 
-def p_set_field_default(project, layer_id, field_name, expression, apply_on_update = False):
+def p_set_field_default(
+        project, 
+        layer_id, 
+        field_name, 
+        expression, 
+        apply_on_update, 
+        clear_default,
+        ):
 
     layer = project.mapLayer(layer_id)
     if layer is None:
@@ -57,7 +64,8 @@ def p_set_field_default(project, layer_id, field_name, expression, apply_on_upda
         return {"settings": {}, "error": "Select a valid vector layer"}
     if not field_name:
         return {"settings": {}, "error": "Field selection not passed properly"}
-    if not expression:
+    # Clearing default is done by passing empty string. This step needs to be skipped in that case.
+    if not expression and not clear_default:
         return {"settings": {}, "error": "Field default value not passed properly"}
     if apply_on_update == None:
         return {"settings": {}, "error": "Apply on update not passed properly"}
@@ -84,5 +92,3 @@ def p_set_field_default(project, layer_id, field_name, expression, apply_on_upda
         "settings": {field_name: {"defaultValue": c_read_default_value(layer, field_index),}},
         "error": None,
     }
-
-    

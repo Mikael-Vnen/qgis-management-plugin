@@ -127,7 +127,7 @@ export async function qgisReadFieldSettings(layerId, fieldNames, settingKeys) {
 }
 
 
-export async function qgisSetFieldDefault(layerId, fieldName, expression, applyOnUpdate,) {
+export async function qgisSetFieldDefault(layerId, fieldName, expression, applyOnUpdate, clearDefault) {
   if (
     [layerId, fieldName].some(
       value => typeof value !== 'string' || value.trim() === '',
@@ -136,8 +136,16 @@ export async function qgisSetFieldDefault(layerId, fieldName, expression, applyO
     throw new TypeError('Select a layer and a field.')
   }
 
-  if (typeof expression !== 'string' || typeof applyOnUpdate !== 'boolean') {
-    throw new TypeError('Expected an expression string and an update flag.')
+  if (typeof expression !== 'string') {
+    throw new TypeError('Expected an expression string.')
+  }
+
+  if (typeof applyOnUpdate !== "boolean") {
+    throw new TypeError('Apply on update flag missing')
+  }
+
+  if (typeof clearDefault !== "boolean") {
+    throw new TypeError('Clear default flag missing')
   }
 
   return withTimeout(async () => {
@@ -145,8 +153,23 @@ export async function qgisSetFieldDefault(layerId, fieldName, expression, applyO
 
     return new Promise((resolve) => {
       bridge.b_set_field_default(
-        layerId, fieldName, expression, applyOnUpdate, resolve,
+        layerId, fieldName, expression, applyOnUpdate, clearDefault, resolve,
       )
+    })
+  })
+}
+
+
+export async function qgisPreviewRule(layerId, rule) {
+  if (typeof layerId !== 'string' || layerId.trim() === '') {
+    throw new TypeError('Select a layer before previewing a rule.')
+  }
+
+  return withTimeout(async () => {
+    const bridge = await qgisGetProjectBridge()
+
+    return new Promise((resolve) => {
+      bridge.b_preview_rule(layerId, rule, resolve)
     })
   })
 }
