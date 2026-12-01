@@ -1,6 +1,7 @@
 import { useState, useEffect  } from 'react'
 import '../../App.css'
-export default function useToast() {
+
+export function useToast() {
   const [toast, setToast] = useState(null);
 
   function showToast(message, type = 'info') {
@@ -25,21 +26,16 @@ export default function useToast() {
     return () => clearTimeout(timer);
   }, [toast]);
 
-  function toastWindow({ message, type, onClose }) {
-      if (!message) return null;
-      
-      useEffect(() => {
-          const timer = setTimeout(onClose, 3000);
-          
-          return () => clearTimeout(timer);
-        }, [message, onClose]);
-        
-      return (
+  return { toast, showToast, hideToast };
+}
+
+export function toastWindow({ message, type, onClose }) {
+    return (
         <div className="toast">
-            <span>{message}</span>
-            <button onClick={onClose}>×</button>
+            <span role="status"> {message} </span>
+            <button type="button" aria-label="Dismiss notification" onClick={onClose}>
+                x
+            </button>
         </div>
-      );
-  }
-  return { toast, showToast, hideToast, toastWindow };
+    )
 }

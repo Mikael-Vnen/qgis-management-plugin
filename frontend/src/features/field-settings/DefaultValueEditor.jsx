@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import RuleBuilder from './RuleBuilder.jsx'
-import useToast from '../project/Toast.jsx'
+import {useToast, toastWindow} from '../project/Toast.jsx'
 import {
   qgisReadFieldSettings,
   qgisSetFieldDefault,
@@ -19,7 +19,7 @@ export default function DefaultValueEditor({
   const [expressionDraft, setExpressionDraft] = useState('')
   const [applyOnUpdateDraft, setApplyOnUpdateDraft] = useState(false)
   const [saveMessage, setSaveMessage] = useState('')
-  const { toast, showToast, hideToast, toastWindow } = useToast();
+  const { toast, showToast, hideToast } = useToast();
 
   const defaultRule = defaults?.[fieldName]?.defaultValue
 
@@ -162,7 +162,6 @@ export default function DefaultValueEditor({
             <p>Apply on update: {defaultRule.applyOnUpdate ? 'Yes' : 'No'}</p>
           </div>
         )}
-
 
         {canEditDefault && (
           <fieldset disabled={loading} className="align-left">
