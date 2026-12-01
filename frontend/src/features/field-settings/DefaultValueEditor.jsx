@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import RuleBuilder from './RuleBuilder.jsx'
+import useToast from '../project/Toast.jsx'
 import {
   qgisReadFieldSettings,
   qgisSetFieldDefault,
@@ -18,6 +19,7 @@ export default function DefaultValueEditor({
   const [expressionDraft, setExpressionDraft] = useState('')
   const [applyOnUpdateDraft, setApplyOnUpdateDraft] = useState(false)
   const [saveMessage, setSaveMessage] = useState('')
+  const { toast, showToast, hideToast, toastWindow } = useToast();
 
   const defaultRule = defaults?.[fieldName]?.defaultValue
 
@@ -77,6 +79,8 @@ export default function DefaultValueEditor({
     setExpressionDraft(rule?.expression ?? '')
     setApplyOnUpdateDraft(rule?.applyOnUpdate ?? false)
     setSaveMessage('Applied in QGIS. Save the project to keep the change.')
+    showToast('Applied in QGIS. Save the project to keep the change.', 'success')
+
     } catch (err) {
     setDefaultError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -129,11 +133,6 @@ export default function DefaultValueEditor({
       <h2>Field default values</h2>
       <h3>{fieldName}</h3>
 
-        <button type="button" onClick={getFieldDefaults} disabled={loading}>
-          Refresh default value
-        </button>
-
-        {/*<RuleBuilder layerId={layerId} fields={fields ?? []} /> */}
 
         <RuleBuilder
           layerId={layerId}
@@ -145,6 +144,9 @@ export default function DefaultValueEditor({
           }}
         />
 
+        <button type="button" onClick={getFieldDefaults} disabled={loading}>
+          Refresh default value
+        </button>
 
         {defaultsError && <p id="field-defaults-error" className="error-text" role="alert"> {defaultsError}</p>}
        
@@ -215,6 +217,14 @@ export default function DefaultValueEditor({
         )}
 
         {saveMessage && <p role="status">{saveMessage}</p>}
+      
+    {toast && (
+      <toastWindow
+        message={toast.message}
+        type={toast.type}
+        onClose={hideToast}
+      />
+    )}
     </section>
   )
 }
