@@ -34,11 +34,16 @@ def compile_rule(rule: dict, available_fields: set[str]) -> str:
                 rhs = compile_node(right, f"{path}.right")
                 return f"({lhs} = {rhs})"
 
+            case {"op": "isNull", "operand": operand}:
+                expression = compile_node(operand, f"{path}.operand")
+                return f"({expression} IS NULL)"
+            
             case {"op": "if", "when": condition, "then": yes, "else": no}:
                 test = compile_node(condition, f"{path}.when")
                 yes_expr = compile_node(yes, f"{path}.then")
                 no_expr = compile_node(no, f"{path}.else")
                 return f"if({test}, {yes_expr}, {no_expr})"
+
 
             case _:
                 raise RuleError("rule.invalidNode", path)

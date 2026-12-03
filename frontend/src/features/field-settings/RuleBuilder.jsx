@@ -3,34 +3,99 @@ import { qgisPreviewRule } from '../../qgisBridge.js'
 
 const labels = {
   title: 'Build a conditional default',
-  sourceField: 'If this field',
+  sourceField: 'If field: ',
   chooseField: 'Select a field…',
   equals: 'equals this text',
-  then: 'use this value',
-  otherwise: 'otherwise use',
+  then: 'Use this value',
+  otherwise: 'Otherwise use',
   preview: 'Preview rule',
   previewing: 'Previewing…',
   expression: 'QGIS expression',
   previewFailed: 'Could not preview the rule.',
   unknownField: 'This field no longer exists in the layer:',
-  useExpression: 'Use this expression'
+  useExpression: 'Use this expression',
+  fieldType: 'Input type',
+  textInputLabel: 'Text',
+  fieldValueFlavorText: 'Value from field',
+  fieldInputLabel: 'Field',
+  comparisonValue: 'Matches value',
+  isNull: 'is NULL or Empty'
 }
 
-function buildRule({ sourceField, compareText, thenText, elseText }) {
+
+function buildRule({ sourceField, operator, compareValue, thenValue, elseValue }) {
+  const source = { op: 'field', name: sourceField }
+
+  let condition
+  if (operator === 'isNull') {
+    condition = { op: 'isNull', operand: source }
+  } else {
+    condition = { op: 'equals', left: source, right: compareValue }
+  }
+
   return {
     version: 1,
-    root: {
-      op: 'if',
-      when: {
-        op: 'equals',
-        left: { op: 'field', name: sourceField },
-        right: { op: 'literal', value: compareText },
-      },
-      then: { op: 'literal', value: thenText },
-      else: { op: 'literal', value: elseText },
-    },
+    root: { op: 'if', when: condition, then: thenValue, else: elseValue },
   }
 }
+
+
+function RuleValueInput({ label, node, fields, onChange }) {
+  function changeKind(kind) {
+    if (kind === 'field') {
+      onChange({ op: 'field', name: '' })
+    } else {
+      onChange({ op: 'literal', value: '' })
+    }
+  }
+
+  return (
+    <fieldset>
+      <legend>{label}</legend>
+
+      {node.op === 'field' ? (
+        <label>
+          <span style={{marginRight: '5px'}}>
+            {labels.fieldInputLabel}
+          </span>
+          <select style={{marginRight: '20px'}}
+            value={node.name}
+            onChange={e => onChange({ op: 'field', name: e.target.value })}
+          > 
+            <option value=""> {labels.chooseField}</option>
+            
+            {fields.map(field => (
+              <option key={field.name} value={field.name}>{field.name}</option>
+            ))}
+          
+          </select>
+        </label>
+      ) : (
+        <label>
+          <span style={{marginRight: '5px'}}>
+            {labels.textInputLabel}
+          </span>
+          <input style={{marginRight: '20px'}}
+            value={node.value}
+            onChange={e => onChange({ op: 'literal', value: e.target.value })}
+          />
+        </label>
+      )}
+
+      <label>
+        <span style={{marginRight: '5px'}}>
+          {labels.fieldType}
+        </span>
+        <select value={node.op} onChange={e => changeKind(e.target.value)}>
+          <option value="literal">{labels.textInputLabel}</option>
+          <option value="field">{labels.fieldValueFlavorText}</option>
+        </select>
+      </label>
+
+    </fieldset>
+  )
+}
+
 
 export default function RuleBuilder({ layerId, fields, onUseExpression  }) {
 
@@ -40,14 +105,22 @@ export default function RuleBuilder({ layerId, fields, onUseExpression  }) {
 
   const [draft, setDraft] = useState({
     sourceField: '',
-    compareText: '',
-    thenText: '',
-    elseText: '',
+    operator: 'equals',
+    compareValue: { op: 'literal', value: '' },
+    thenValue: { op: 'literal', value: '' },
+    elseValue: { op: 'literal', value: '' },
   })
-  
+
   const [preview, setPreview] = useState(null)
   const [error, setError] = useState('')
   const [previewing, setPreviewing] = useState(false)
+
+  const usedValues = [draft.thenValue, draft.elseValue]
+  if (draft.operator === 'equals') usedValues.push(draft.compareValue)
+
+  const canPreview = Boolean(draft.sourceField) && usedValues.every(
+    node => node.op !== 'field' || node.name !== ''
+  )
 
   function updateDraft(key, value) {
     setDraft(previous => ({ ...previous, [key]: value }))
@@ -56,7 +129,7 @@ export default function RuleBuilder({ layerId, fields, onUseExpression  }) {
   }
 
   async function previewRule() {
-    if (!draft.sourceField || previewing) return
+    if (!canPreview || previewing) return
 
     setPreviewing(true)
     setPreview(null)
@@ -100,20 +173,42 @@ export default function RuleBuilder({ layerId, fields, onUseExpression  }) {
           </select>
         </label>
 
-        {['compareText', 'thenText', 'elseText'].map((key, index) => (
-          <label key={key}>
-            {[labels.equals, labels.then, labels.otherwise][index]}
-            <input
-              type="text"
-              value={draft[key]}
-              onChange={event => updateDraft(key, event.target.value)}
-            />
-          </label>
-        ))}
+        <label>
+          {labels.operator}
+          <select
+            value={draft.operator}
+            onChange={e => updateDraft('operator', e.target.value)}
+          >
+            <option value="equals">{labels.equals}</option>
+            <option value="isNull">{labels.isNull}</option>
+          </select>
+        </label>
+
+        {draft.operator === 'equals' && (
+          <RuleValueInput
+            label={labels.comparisonValue}
+            node={draft.compareValue}
+            fields={fields}
+            onChange={node => updateDraft('compareValue', node)}
+          />
+        )}
+
+        <RuleValueInput
+          label={labels.then}
+          node={draft.thenValue}
+          fields={fields}
+          onChange={node => updateDraft('thenValue', node)}
+        />
+        <RuleValueInput
+          label={labels.otherwise}
+          node={draft.elseValue}
+          fields={fields}
+          onChange={node => updateDraft('elseValue', node)}
+        />
 
         <button
           type="button"
-          disabled={!draft.sourceField}
+          disabled={!canPreview}
           onClick={previewRule}
         >
           {previewing ? labels.previewing : labels.preview}
@@ -129,13 +224,14 @@ export default function RuleBuilder({ layerId, fields, onUseExpression  }) {
             </button>
           </div>
         )}
-
       </fieldset>
 
       {error && <p role="alert">{error}</p>}
+      
       {preview !== null && (
         <p role="status">{labels.expression}: <code>{preview}</code></p>
       )}
+
     </section>
   )
 }
