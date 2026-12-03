@@ -29,7 +29,7 @@ export function useToast() {
   return { toast, showToast, hideToast };
 }
 
-export function toastWindow({ message, type, onClose }) {
+export function ToastWindow({ message, type, onClose }) {
     return (
         <div className="toast">
             <span role="status"> {message} </span>

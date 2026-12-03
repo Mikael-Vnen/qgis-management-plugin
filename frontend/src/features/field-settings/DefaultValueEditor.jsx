@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import RuleBuilder from './RuleBuilder.jsx'
-import {useToast, toastWindow} from '../project/Toast.jsx'
+import {useToast, ToastWindow} from '../project/Toast.jsx'
 import {
   qgisReadFieldSettings,
   qgisSetFieldDefault,
@@ -110,6 +110,7 @@ export default function DefaultValueEditor({
     if (result.error !== null) {
         setDefaults(null)
         setDefaultError(result.error)
+        showToast(result.error, 'success')
     } else {
         const rule = result.settings[fieldName].defaultValue
         setDefaults(result.settings)
@@ -218,7 +219,7 @@ export default function DefaultValueEditor({
         {saveMessage && <p role="status">{saveMessage}</p>}
       
     {toast && (
-      <toastWindow
+      <ToastWindow
         message={toast.message}
         type={toast.type}
         onClose={hideToast}
