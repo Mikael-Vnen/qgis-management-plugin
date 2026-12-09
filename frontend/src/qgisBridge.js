@@ -173,3 +173,41 @@ export async function qgisPreviewRule(layerId, rule) {
     })
   })
 }
+
+
+export async function qgisGetProjectCrs() {
+  return withTimeout(async () => {
+    const bridge = await qgisGetProjectBridge()
+
+    return new Promise((resolve) => {
+      bridge.b_get_project_crs(resolve)
+    })
+  })
+}
+
+
+export async function qgisReadLayerSettings(layerId, settingKeys) {
+  if (typeof layerId !== 'string' || layerId.trim() === '') {
+    throw new TypeError('Select a layer before requesting field settings.')
+  }
+
+  if (
+    !Array.isArray(settingKeys) ||
+    settingKeys.length === 0 ||
+    settingKeys.some(key => typeof key !== 'string' || key.trim() === '')
+  ) {
+    throw new TypeError('Provide at least one valid setting key.')
+  }
+
+  return withTimeout(async () => {
+    const bridge = await qgisGetProjectBridge()
+
+    return new Promise((resolve) => {
+      bridge.b_get_layer_settings(
+        layerId,
+        settingKeys,
+        resolve,
+      )
+    })
+  })
+}

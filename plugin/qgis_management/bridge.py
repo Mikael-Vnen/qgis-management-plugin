@@ -5,11 +5,18 @@ from qgis.PyQt.QtCore import (
 
 from qgis.core import (
     QgsProject,
-    QgsVectorLayer
+    QgsVectorLayer,
+    QgsCoordinateReferenceSystem
 )
 
 from qgis.utils import plugins, reloadPlugin
-from .field_settings import p_read_field_settings, p_set_field_default
+from .field_settings import (
+    p_read_field_settings, 
+    p_set_field_default, 
+    p_read_project_crs, 
+    p_get_layer_settings
+)
+
 from .rule_compiler import p_preview_rule
 
 class ProjectBridge(QObject):
@@ -29,7 +36,7 @@ class ProjectBridge(QObject):
     @pyqtSlot(str, result="QVariantMap")
     def b_list_vector_layer_fields(self, layer_id: str):
         layer_fields = []
-        # Only vector layer supported atm
+        # Only vector layer supported currently
         if isinstance((target_layer := QgsProject.instance().mapLayer(layer_id)), QgsVectorLayer):
             for field in target_layer.fields():
                 field_dict = {
@@ -68,17 +75,22 @@ class ProjectBridge(QObject):
         if result:
             plugin = plugins[plugin_name]
             plugin.open_window()
-        return(str(result))
+        return str(result)
 
 
     @pyqtSlot(str, "QVariantMap", result="QVariantMap")
     def b_preview_rule(self, layer_id, rule):
         return p_preview_rule(QgsProject.instance(), layer_id, rule)
 
+
+    @pyqtSlot(result="QVariantMap")
+    def b_get_project_crs(self):
+        return p_read_project_crs(QgsProject.instance())
+
+
+    @pyqtSlot(str, str, "QStringList", result="QVariantMap")
+    def b_get_layer_settings(self, layer_id, settings):
+        result = p_get_layer_settings(QgsProject.instance(), layer_id, settings)
+
         
-
-
-
-
-
 
