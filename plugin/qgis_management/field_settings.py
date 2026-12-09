@@ -23,7 +23,7 @@ def c_get_value_field_index(project: QgsProject, layer_id, field_name):
 
 
 def c_get_project_crs(project: QgsProject):
-    return project.instance().crs()
+    return project.crs()
 
 
 def c_get_layer_crs(project: QgsProject, layer_id):
@@ -148,9 +148,9 @@ def p_read_project_crs(project: QgsProject):
         crs_result = c_get_project_crs(project)
         if not isinstance(crs_result, QgsCoordinateReferenceSystem):
             return {
-                "crs":crs_result, 
+                "crs":None, 
                 "error": f"Failed to get coordinate system recieved type {type(crs_result)}"
                 }
     except Exception as error:
-        return {"crs":crs_result, "error":str(f"{type(error).__name__}: {error}")}
-    return {"crs":str(crs_result), "error":None}
+        return {"crs":None, "error":str(f"{type(error).__name__}: {error}")}
+    return {"crs":crs_result.authid(), "error":None}
