@@ -88,9 +88,10 @@ class ProjectBridge(QObject):
         return p_read_project_crs(QgsProject.instance())
 
 
-    @pyqtSlot(str, str, "QStringList", result="QVariantMap")
+    @pyqtSlot(str, "QStringList", result="QVariantMap")
     def b_get_layer_settings(self, layer_id, settings_keys):
-        result = p_get_layer_settings(QgsProject.instance(), layer_id, settings_keys)
+        print(p_get_layer_settings(QgsProject.instance(), layer_id, settings_keys))
+        return p_get_layer_settings(QgsProject.instance(), layer_id, settings_keys)
 
         
 

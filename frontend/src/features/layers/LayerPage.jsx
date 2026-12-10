@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { qgisGetFieldsFromLayer } from '../../qgisBridge.js'
+import { qgisGetFieldsFromLayer, qgisReadLayerSettings  } from '../../qgisBridge.js'
 import DefaultValueEditor from '../field-settings/DefaultValueEditor.jsx'
 
 export default function LayerPage({ layer, onBack }) {
@@ -7,6 +7,8 @@ export default function LayerPage({ layer, onBack }) {
   const [error, setError] = useState('')
   const [fieldName, setFieldName] = useState('')
   const [editorBusy, setEditorBusy] = useState(false)
+  const [layerCrs, setLayerCrs] = useState(null)
+  const [layerCrsError, setLayerCrsError] = useState('')
 
   useEffect(() => {
     let active = true
@@ -27,20 +29,50 @@ export default function LayerPage({ layer, onBack }) {
         }
       }
     }
-
     loadFields()
-
     return () => {
       active = false
     }
   }, [layer.id])
 
+  async function readLayerCrs() {
+    if (editorBusy) return
+    const setting_key = 'layer_crs'
+    setEditorBusy(true)
+    setLayerCrsError('')
+    setLayerCrs(null)
+
+    try {
+      const result = await qgisReadLayerSettings(layer.id, [setting_key])
+
+      if (result.layer_settings.error !== null) 
+        setLayerCrsError(result.layer_settings.error)
+
+      setLayerCrs(result.layer_settings.layer_crs.settings)
+    } catch (err) {
+      setLayerCrsError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setEditorBusy(false)
+    }
+  }
+
   return (
     <section>
-      <button type="button" className="refersh-button" onClick={onBack} disabled={editorBusy}>
+      <button type="button" className="refresh-button" onClick={onBack} disabled={editorBusy}>
         Back to layers
       </button>
       <h2>{layer.name}</h2>
+
+      <button type="button" onClick={readLayerCrs} disabled={editorBusy}>
+        {editorBusy ? 'Wait for request to finish' : 'Get layer CRS'}
+      </button>
+
+      {layerCrs && (
+        <p>{layerCrs}</p>
+      )}
+
+      {layerCrsError === null && <p></p>}
+      {layerCrsError !== null && <p className='error-text'>{layerCrsError}</p>}
 
       <section className="align-left">
         {error && <p role="alert">{error}</p>}

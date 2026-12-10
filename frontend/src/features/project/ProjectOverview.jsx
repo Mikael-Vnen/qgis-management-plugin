@@ -17,18 +17,7 @@ export default function ProjectOverview({ project, onOpenLayer }) {
       return
     }
     
-    setProjectCrs(result.crs)   
-  }
-
-  async function readLayerCrs(layerId, settingKeys) {
-    const result = await qgisReadLayerSettings(layerId, settingKeys)
-
-    if (result.error !== null){
-      setProjectCrsError('Failed to get crs, instead got error: ' + result.error)
-      return
-    }
-    
-    setProjectCrs(result.crs)   
+    setProjectCrs(result.settings)   
   }
 
   return (
@@ -63,7 +52,7 @@ export default function ProjectOverview({ project, onOpenLayer }) {
       </button>
 
       {projectCrs && (
-        <p>{projectCrs.crs}</p>
+        <p>{projectCrs}</p>
       )}
 
       {projectCrsError === null && <p></p>}

@@ -23,16 +23,16 @@ def c_get_value_field_index(project: QgsProject, layer_id, field_name):
 
 
 def c_get_project_crs(project: QgsProject):
-    return project.crs()
+    return {"settings": project.crs(), "error": None}
 
 
-def c_get_layer_crs(project: QgsProject, layer_id):
-    if layer_id is None:
+def c_get_layer_crs(qgs_layers: QgsVectorLayer):
+    if qgs_layers is None:
         return {"settings": {}, "error": "layer_id missing"}
-    return project.mapLayer(layer_id).crs()
+    return {"settings":qgs_layers.crs().authid(), "error": None}
 
 
-FIELD_SETTING_READERS = {
+COLLECTOR_FUNCTION_INDEX = {
     "defaultValue": c_get_default_value,
     "value_field_index": c_get_value_field_index,
     "project_crs": c_get_project_crs,
@@ -43,23 +43,29 @@ FIELD_SETTING_READERS = {
 def p_get_layer_settings(project: QgsProject, layer_id, setting_keys):
 
     if layer_id is None:
-        return {"settings": {}, "error": "layer_id not passed properly"}
+        return {"layer_settings": {}, "error": "layer_id not passed properly"}
+    
     layer = project.mapLayer(layer_id)
+
     if layer is None:
-        return {"settings": {}, "error": "The selected layer does not exists."}
+        return {"layer_settings": {}, "error": "The selected layer does not exists."}
     if not isinstance(layer, QgsVectorLayer) or not layer.isValid():
-        return {"settings": {}, "error": "Select a valid vector layer"}
+        return {"layer_settings": {}, "error": "Select a valid vector layer"}
     if not setting_keys:
-        return {"settings": {}, "error": "Settings selection not passed properly"}
+        return {"layer_settings": {}, "error": "Settings selection not passed properly"}
     
     for key in setting_keys:
-        if key not in FIELD_SETTING_READERS:
-            return {"settings": {}, "error": f"Unknown field setting: {key}"}
+        if key not in COLLECTOR_FUNCTION_INDEX:
+            return {"layer_settings": {}, "error": f"Unknown field setting: {key}"}
 
     settings = {}
-    settings[setting_keys] = FIELD_SETTING_READERS[setting_keys](layer_id)
-        
-    return {"settings": settings, "error": None}
+
+    for key in setting_keys:
+        try:
+            settings[key] = COLLECTOR_FUNCTION_INDEX[key](layer)
+        except Exception as error:
+            return {"layer_settings": {}, "error": str(error)}
+    return {"layer_settings": settings, "error": None}
 
 
 def p_read_field_settings(project: QgsProject, layer_id, field_names, setting_keys):
@@ -78,7 +84,7 @@ def p_read_field_settings(project: QgsProject, layer_id, field_names, setting_ke
         return {"settings": {}, "error": "Settings selection not passed properly"}
     
     for key in setting_keys:
-        if key not in FIELD_SETTING_READERS:
+        if key not in COLLECTOR_FUNCTION_INDEX:
             return {"settings": {}, "error": f"Unknown field setting: {key}"}
 
     fields = layer.fields()
@@ -90,7 +96,7 @@ def p_read_field_settings(project: QgsProject, layer_id, field_names, setting_ke
     settings = {}
     for name, index in indices.items():
         settings[name] = {
-            key: FIELD_SETTING_READERS[key](layer, index)
+            key: COLLECTOR_FUNCTION_INDEX[key](layer, index)
             for key in setting_keys
         }
 
@@ -146,11 +152,15 @@ def p_set_field_default(
 def p_read_project_crs(project: QgsProject):
     try:
         crs_result = c_get_project_crs(project)
-        if not isinstance(crs_result, QgsCoordinateReferenceSystem):
+        if not isinstance(crs_result["settings"], QgsCoordinateReferenceSystem):
             return {
-                "crs":None, 
+                "settings":None, 
                 "error": f"Failed to get coordinate system recieved type {type(crs_result)}"
                 }
+        elif not bool(crs := crs_result["settings"].authid()):
+            return {"settings":None, "error":str("Invalid or no CRS detected")}
     except Exception as error:
-        return {"crs":None, "error":str(f"{type(error).__name__}: {error}")}
-    return {"crs":crs_result.authid(), "error":None}
+        return {"settings":None, "error":str(f"{type(error).__name__}: {error}")}
+    return {"settings":crs, "error":None}
+
+
