@@ -24,7 +24,6 @@ function App() {
   } = useProjectLayers()
   const busy = layersLoading || loading
 
-  // layer fields & related properties
   const [selectedLayerFields, setSelectedLayerFields] = useState('')
   const project = useProjectLayers()
   const [layerId, setLayerId] = useState(null)
@@ -36,7 +35,6 @@ function App() {
     }
   }, [layerId, project.layers, layer])
 
-  // layer field defaults & related properties
   const [selectedFieldDefault, setSelectedFieldDefault] = useState('')
 
   async function callRefresh() {

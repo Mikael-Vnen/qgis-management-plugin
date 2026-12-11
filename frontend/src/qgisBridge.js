@@ -188,7 +188,7 @@ export async function qgisGetProjectCrs() {
 
 export async function qgisReadLayerSettings(layerId, settingKeys) {
   if (typeof layerId !== 'string' || layerId.trim() === '') {
-    throw new TypeError('Select a layer before requesting field settings.')
+    throw new TypeError('Layer selection not passed properly')
   }
 
   if (

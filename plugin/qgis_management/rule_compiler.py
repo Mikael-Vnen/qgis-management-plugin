@@ -13,8 +13,6 @@ def compile_rule(rule: dict, available_fields: set[str]) -> str:
     if not isinstance(rule, dict) or "root" not in rule:
         raise RuleError("rule.invalidDocument", "$")
 
-    print(rule, "\n '''''''''''''''''''' \n", available_fields)
-
     version = rule.get("version")
     if type(version) is not int or version != 1:
         raise RuleError("rule.unsupportedVersion", "version")
@@ -34,7 +32,7 @@ def compile_rule(rule: dict, available_fields: set[str]) -> str:
                 rhs = compile_node(right, f"{path}.right")
                 return f"({lhs} = {rhs})"
 
-            case {"op": "isNull", "operand": operand}:
+            case {"op": "is_null", "operand": operand}:
                 expression = compile_node(operand, f"{path}.operand")
                 return f"({expression} IS NULL)"
             
@@ -44,6 +42,16 @@ def compile_rule(rule: dict, available_fields: set[str]) -> str:
                 no_expr = compile_node(no, f"{path}.else")
                 return f"if({test}, {yes_expr}, {no_expr})"
 
+            case {"op": "generate_epoch_from_ms"}:
+                return "epoch(now())"
+
+            case {"op": "generate_uuid"}:
+                return "uuid()"
+            
+            case {"op": "generate_uuid_no_braces"}:
+                # Note it's important to use ' ' quotes, instead " " in the returned function
+                # It's QGIS specific function not a Python one, so those quotes have different purpose.
+                return "uuid('WithoutBraces')"
 
             case _:
                 raise RuleError("rule.invalidNode", path)
