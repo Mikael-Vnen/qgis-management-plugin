@@ -32,12 +32,14 @@ def c_get_layer_crs(qgs_layers: QgsVectorLayer):
     return {"settings":qgs_layers.crs().authid(), "error": None}
 
 
-COLLECTOR_FUNCTION_INDEX = {
+FIELD_VALUE_COLLECTOS = {
     "defaultValue": c_get_default_value,
     "value_field_index": c_get_value_field_index,
-    "project_crs": c_get_project_crs,
+}
+
+LAYER_VALUE_COLLECTORS = {
     "layer_crs": c_get_layer_crs
-    }
+}
 
 
 def p_get_layer_settings(project: QgsProject, layer_id, setting_keys):
@@ -55,14 +57,14 @@ def p_get_layer_settings(project: QgsProject, layer_id, setting_keys):
         return {"layer_settings": {}, "error": "Settings selection not passed properly"}
     
     for key in setting_keys:
-        if key not in COLLECTOR_FUNCTION_INDEX:
+        if key not in LAYER_VALUE_COLLECTORS:
             return {"layer_settings": {}, "error": f"Unknown field setting: {key}"}
 
     settings = {}
 
     for key in setting_keys:
         try:
-            settings[key] = COLLECTOR_FUNCTION_INDEX[key](layer)
+            settings[key] = LAYER_VALUE_COLLECTORS[key](layer)
         except Exception as error:
             return {"layer_settings": {}, "error": str(error)}
     return {"layer_settings": settings, "error": None}
@@ -84,7 +86,7 @@ def p_read_field_settings(project: QgsProject, layer_id, field_names, setting_ke
         return {"settings": {}, "error": "Settings selection not passed properly"}
     
     for key in setting_keys:
-        if key not in COLLECTOR_FUNCTION_INDEX:
+        if key not in FIELD_VALUE_COLLECTOS:
             return {"settings": {}, "error": f"Unknown field setting: {key}"}
 
     fields = layer.fields()
@@ -96,7 +98,7 @@ def p_read_field_settings(project: QgsProject, layer_id, field_names, setting_ke
     settings = {}
     for name, index in indices.items():
         settings[name] = {
-            key: COLLECTOR_FUNCTION_INDEX[key](layer, index)
+            key: FIELD_VALUE_COLLECTOS[key](layer, index)
             for key in setting_keys
         }
 

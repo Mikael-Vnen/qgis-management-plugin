@@ -44,11 +44,12 @@ export default function LayerPage({ layer, onBack }) {
 
     try {
       const result = await qgisReadLayerSettings(layer.id, [setting_key])
+      if (result.error !== null) throw new Error(result.error)
 
-      if (result.layer_settings.error !== null) 
-        setLayerCrsError(result.layer_settings.error)
+      const entry = result.layer_settings[setting_key]
+      if (entry.error !== null) throw new Error(entry.error)
 
-      setLayerCrs(result.layer_settings.layer_crs.settings)
+      setLayerCrs(entry.settings)
     } catch (err) {
       setLayerCrsError(err instanceof Error ? err.message : String(err))
     } finally {
