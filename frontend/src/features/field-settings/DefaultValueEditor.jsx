@@ -1,10 +1,10 @@
 import { useState, useEffect, useCallback } from 'react'
-import RuleBuilder from './RuleBuilder.jsx'
+import ConditionalEditor from '../expression-editors/ConditionalEditor.jsx'
+import CommonExpressionEditor from '../expression-editors/CommonExpressionEditor.jsx'
 import {useToast, ToastWindow} from '../project/Toast.jsx'
 import {
   qgisReadFieldSettings,
   qgisSetFieldDefault,
-  qgisPreviewRule,
 } from '../../qgisBridge.js'
 
 export default function DefaultValueEditor({
@@ -14,12 +14,13 @@ export default function DefaultValueEditor({
   onLoadingChange,
   fields
 }) {
+  const { toast, showToast, hideToast } = useToast();
   const [defaults, setDefaults] = useState(null)
   const [defaultsError, setDefaultError] = useState('')
   const [expressionDraft, setExpressionDraft] = useState('')
   const [applyOnUpdateDraft, setApplyOnUpdateDraft] = useState(false)
   const [saveMessage, setSaveMessage] = useState('')
-  const { toast, showToast, hideToast } = useToast();
+  const [editorMode, setEditorMode] = useState('conditional')
 
   const defaultRule = defaults?.[fieldName]?.defaultValue
 
@@ -30,19 +31,33 @@ export default function DefaultValueEditor({
     defaultRule !== undefined
   )
 
-  async function previewField() {
-    const rule = {
-      version: 1,
-      root: { op: 'field', name: fieldName },
-    }
+  function handleUseExpression(expression) {
+    setExpressionDraft(expression)
+    setSaveMessage('')
+    setDefaultError('')
+  }
 
-    setPreviewText('Previewing…')
+  function renderEditor() {
+    switch (editorMode) {
+      case 'conditional':
+        return (
+          <ConditionalEditor
+            layerId={layerId}
+            fields={fields}
+            onUseExpression={handleUseExpression}
+          />
+        )
 
-    try {
-      const { expression, error } = await qgisPreviewRule(layerId, rule)
-      setPreviewText(error ? JSON.stringify(error, null, 2) : expression)
-    } catch (err) {
-      setPreviewText(err instanceof Error ? err.message : String(err))
+      case 'commonExpression':
+        return (
+          <CommonExpressionEditor
+            layerId={layerId}
+            onUseExpression={handleUseExpression}
+          />
+        )
+
+      default:
+        throw new Error(`Unknown editor mode: ${editorMode}`)
     }
   }
 
@@ -101,27 +116,27 @@ export default function DefaultValueEditor({
     } 
     
     try {
-    const result = await qgisReadFieldSettings(
-        layerId, 
-        [fieldName], 
-        ['defaultValue']
-    )
+      const result = await qgisReadFieldSettings(
+          layerId, 
+          [fieldName], 
+          ['defaultValue']
+      )
 
-    if (result.error !== null) {
-        setDefaults(null)
-        setDefaultError(result.error)
-        showToast(result.error, 'success')
-    } else {
-        const rule = result.settings[fieldName].defaultValue
-        setDefaults(result.settings)
-        setExpressionDraft(rule?.expression ?? '')
-        setApplyOnUpdateDraft(rule?.applyOnUpdate ?? false)
-        setSaveMessage('')
-    }
+      if (result.error !== null) {
+          setDefaults(null)
+          setDefaultError(result.error)
+          showToast(result.error, 'success')
+      } else {
+          const rule = result.settings[fieldName].defaultValue
+          setDefaults(result.settings)
+          setExpressionDraft(rule?.expression ?? '')
+          setApplyOnUpdateDraft(rule?.applyOnUpdate ?? false)
+          setSaveMessage('')
+      }
     } catch (err) {
-    setDefaultError(err instanceof Error ? err.message : String(err))
+      setDefaultError(err instanceof Error ? err.message : String(err))
     } finally {
-    onLoadingChange(false)
+      onLoadingChange(false)
     }
   }, [layerId, fieldName, onLoadingChange])
 
@@ -134,16 +149,23 @@ export default function DefaultValueEditor({
       <h2>Field default values</h2>
       <h3>{fieldName}</h3>
 
+        <fieldset>
+          <legend>Build a default value</legend>
 
-        <RuleBuilder
-          layerId={layerId}
-          fields={fields}
-          onUseExpression={(expression) => {
-            setExpressionDraft(expression)
-            setSaveMessage('')
-            setDefaultError('')
-          }}
-        />
+          <label>
+            Editor
+            <select
+              value={editorMode}
+              onChange={event => setEditorMode(event.target.value)}
+            >
+              <option value="conditional">Conditional rule</option>
+              <option value="commonExpression">Generated value</option>
+            </select>
+          </label>
+
+          {renderEditor()}
+
+        </fieldset>
 
         <button type="button" onClick={getFieldDefaults} disabled={loading}>
           Refresh default value

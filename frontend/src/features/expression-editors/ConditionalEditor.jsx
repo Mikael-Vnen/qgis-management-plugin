@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { qgisPreviewRule } from '../../qgisBridge.js'
 
 const labels = {
-  title: 'Build a conditional default',
+  title: 'Build a conditional expression',
   sourceField: 'If field: ',
   chooseField: 'Select a field…',
   equals: 'equals this text',
@@ -27,8 +27,8 @@ function buildRule({ sourceField, operator, compareValue, thenValue, elseValue }
   const source = { op: 'field', name: sourceField }
 
   let condition
-  if (operator === 'isNull') {
-    condition = { op: 'isNull', operand: source }
+  if (operator === 'is_null') {
+    condition = { op: 'is_null', operand: source }
   } else {
     condition = { op: 'equals', left: source, right: compareValue }
   }
@@ -63,11 +63,9 @@ function RuleValueInput({ label, node, fields, onChange }) {
             onChange={e => onChange({ op: 'field', name: e.target.value })}
           > 
             <option value=""> {labels.chooseField}</option>
-            
             {fields.map(field => (
               <option key={field.name} value={field.name}>{field.name}</option>
             ))}
-          
           </select>
         </label>
       ) : (
@@ -180,7 +178,7 @@ export default function RuleBuilder({ layerId, fields, onUseExpression  }) {
             onChange={e => updateDraft('operator', e.target.value)}
           >
             <option value="equals">{labels.equals}</option>
-            <option value="isNull">{labels.isNull}</option>
+            <option value="is_null">{labels.isNull}</option>
           </select>
         </label>
 
@@ -227,7 +225,6 @@ export default function RuleBuilder({ layerId, fields, onUseExpression  }) {
       </fieldset>
 
       {error && <p role="alert">{error}</p>}
-      
       {preview !== null && (
         <p role="status">{labels.expression}: <code>{preview}</code></p>
       )}
