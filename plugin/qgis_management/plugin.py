@@ -28,9 +28,6 @@ class QgisManagement:
     plugin_icon_path = Path(__file__).resolve().parent / "assets" / "plugin_icon.svg"
 
     self.action = QAction("QGIS management", self.iface.mainWindow())
-    self.action.setObjectName("testAction")
-    self.action.setWhatsThis("Configuration for test plugin")
-    self.action.setStatusTip("This is status tip")
     self.action.setIcon(QIcon(str(plugin_icon_path)))
     self.action.triggered.connect(self.open_window)
 

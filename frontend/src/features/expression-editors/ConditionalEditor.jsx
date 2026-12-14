@@ -19,7 +19,8 @@ const labels = {
   fieldValueFlavorText: 'Value from field',
   fieldInputLabel: 'Field',
   comparisonValue: 'Matches value',
-  isNull: 'is NULL or Empty'
+  isNull: 'is NULL or Empty',
+  operator: 'Operator',
 }
 
 
@@ -95,10 +96,10 @@ function RuleValueInput({ label, node, fields, onChange }) {
 }
 
 
-export default function RuleBuilder({ layerId, fields, onUseExpression  }) {
+export default function ConditionalEditor({ layerId, fields, onUseExpression  }) {
 
   if (!Array.isArray(fields)) {
-        throw new TypeError(`RuleBuilder expected a field array; received: ${JSON.stringify(fields)}`)
+        throw new TypeError(`ConditionalEditor expected a field array; received: ${JSON.stringify(fields)}`)
   }
 
   const [draft, setDraft] = useState({
@@ -225,10 +226,6 @@ export default function RuleBuilder({ layerId, fields, onUseExpression  }) {
       </fieldset>
 
       {error && <p role="alert">{error}</p>}
-      {preview !== null && (
-        <p role="status">{labels.expression}: <code>{preview}</code></p>
-      )}
-
     </section>
   )
 }

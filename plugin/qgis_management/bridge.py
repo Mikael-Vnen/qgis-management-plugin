@@ -6,7 +6,6 @@ from qgis.PyQt.QtCore import (
 from qgis.core import (
     QgsProject,
     QgsVectorLayer,
-    QgsCoordinateReferenceSystem
 )
 
 from qgis.utils import plugins, reloadPlugin

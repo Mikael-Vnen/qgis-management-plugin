@@ -13,18 +13,7 @@ import LayerPage from './features/layers/LayerPage.jsx'
 import './App.css'
 
 function App() {
-  const [loading, setLoading] = useState(false)
   const [refreshError, setReError] = useState('')
-  
-  const {
-    layers,
-    loading: layersLoading,
-    error: layerError,
-    refreshLayers,
-  } = useProjectLayers()
-  const busy = layersLoading || loading
-
-  const [selectedLayerFields, setSelectedLayerFields] = useState('')
   const project = useProjectLayers()
   const [layerId, setLayerId] = useState(null)
   const layer = project.layers?.find(item => item.id === layerId)
@@ -34,8 +23,6 @@ function App() {
       setLayerId(null)
     }
   }, [layerId, project.layers, layer])
-
-  const [selectedFieldDefault, setSelectedFieldDefault] = useState('')
 
   async function callRefresh() {
     
@@ -53,21 +40,6 @@ function App() {
       setReError(err instanceof Error ? err.message : String(err))
     } 
   }
-
-  useEffect(() => {
-    if (layers === null || !selectedLayerFields) return
-
-    const selectedLayerExists = layers.some(
-      layer => layer.id === selectedLayerFields
-    )
-
-    if (!selectedLayerExists) {
-      setSelectedLayerFields('')
-      setSelectedFieldDefault('')
-      setFields(null)
-      setFieldError('')
-    }
-  }, [layers, selectedLayerFields])
 
   return (
     <>

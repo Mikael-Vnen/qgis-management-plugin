@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { qgisGetProjectCrs, qgisReadLayerSettings } from '../../qgisBridge.js'
+import { qgisGetProjectCrs } from '../../qgisBridge.js'
 
 
 export default function ProjectOverview({ project, onOpenLayer }) {
@@ -55,8 +55,9 @@ export default function ProjectOverview({ project, onOpenLayer }) {
         <p>{projectCrs}</p>
       )}
 
-      {projectCrsError === null && <p></p>}
-      {projectCrsError !== null && <p className='error-text'>{projectCrsError}</p>}
+      {projectCrsError && (
+        <p className="error-text" role="alert">{projectCrsError}</p>
+      )}
 
     </section>
   )

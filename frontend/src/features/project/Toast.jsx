@@ -1,12 +1,10 @@
 import { useState, useEffect  } from 'react'
-import '../../App.css'
 
 export function useToast() {
   const [toast, setToast] = useState(null);
 
   function showToast(message, type = 'info') {
     setToast({
-      id: Date.now(),
       message,
       type
     });

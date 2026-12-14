@@ -188,7 +188,7 @@ export default function DefaultValueEditor({
 
         {canEditDefault && (
           <fieldset disabled={loading} className="align-left">
-            <legend bold>Edit default value</legend>
+            <legend> Edit default value </legend>
             <label htmlFor="default-expression"> QGIS expression</label>
             <div>
               <textarea

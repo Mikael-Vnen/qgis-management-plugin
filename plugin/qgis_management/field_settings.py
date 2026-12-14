@@ -1,4 +1,4 @@
-from qgis.core import QgsVectorLayer
+from unicodedata import category
 from qgis.core import (
     QgsDefaultValue, 
     QgsExpression,
@@ -62,10 +62,8 @@ def c_get_project_crs(project: QgsProject):
     return {"settings": project.crs(), "error": None}
 
 
-def c_get_layer_crs(qgs_layers: QgsVectorLayer):
-    if qgs_layers is None:
-        return {"settings": {}, "error": "layer_id missing"}
-    return {"settings":qgs_layers.crs().authid(), "error": None}
+def c_get_layer_crs(layers: QgsVectorLayer):
+    return {"settings":layers.crs().authid(), "error": None}
 
 
 FIELD_VALUE_COLLECTORS = {
@@ -148,16 +146,28 @@ def p_set_field_default(
     if apply_on_update == None:
         return {"settings": {}, "error": "Apply on update not passed properly"}
 
-    if expression.strip():
+    if clear_default:
+        default_expression = QgsDefaultValue()
+    else:
+        if apply_on_update is None:
+            return {"settings": {}, "error": "Apply on update not passed properly"}
+
+        # Check if the expression has only whitespace characters 
+        # (spaces, tabs, formatting characters, including zero-width spaces)
+        if all(ch.isspace() or category(ch) in {"Cc", "Cf"} for ch in expression):
+            return {
+                "settings": {},
+                "error": "Got expression with only whitespace characters. Use Clear default button if you want to clear the field"
+            }
+
         parsed_expression = QgsExpression(expression)
         if parsed_expression.hasParserError():
             return {
                 "settings": {},
                 "error": parsed_expression.parserErrorString(),
             }
+
         default_expression = QgsDefaultValue(expression, apply_on_update)
-    else:
-        default_expression = QgsDefaultValue()
 
     try:
         layer = require_vector_layer(project, layer_id)
