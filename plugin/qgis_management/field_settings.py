@@ -1,5 +1,49 @@
 from qgis.core import QgsVectorLayer
-from qgis.core import QgsDefaultValue, QgsExpression, QgsProject, QgsCoordinateReferenceSystem
+from qgis.core import (
+    QgsDefaultValue, 
+    QgsExpression,
+    QgsProject, 
+    QgsCoordinateReferenceSystem, 
+    QgsFields,
+    QgsVectorLayer
+)
+
+def require_vector_layer(
+    project: QgsProject,
+    layer_id: str,
+) -> QgsVectorLayer:
+
+    if not isinstance(layer_id, str) or not layer_id.strip():
+        raise ValueError("Select a layer.")
+
+    layer = project.mapLayer(layer_id)
+
+    if layer is None:
+        raise ValueError("The selected layer no longer exists.")
+
+    if not isinstance(layer, QgsVectorLayer) or not layer.isValid():
+        raise ValueError("Select a valid vector layer.")
+
+    return layer
+
+
+def require_field_index(
+    fields: QgsFields,
+    field_name: str,
+) -> int:
+
+    if not isinstance(field_name, str) or not field_name.strip():
+        raise ValueError("Select a field.")
+
+    index = fields.indexFromName(field_name)
+
+    if index < 0:
+        raise ValueError(
+            f"Field '{field_name}' no longer exists. "
+            "Refresh the field list."
+        )
+
+    return index
 
 
 def c_get_default_value(layer: QgsVectorLayer, field_index: int) -> dict | None:
@@ -14,14 +58,6 @@ def c_get_default_value(layer: QgsVectorLayer, field_index: int) -> dict | None:
     }
 
 
-def c_get_value_field_index(project: QgsProject, layer_id, field_name):
-    layer = project.mapLayer(layer_id)
-    layer_fields = layer.fields()
-    field_index = layer_fields.indexFromName(field_name)
-
-    return field_index
-
-
 def c_get_project_crs(project: QgsProject):
     return {"settings": project.crs(), "error": None}
 
@@ -32,9 +68,8 @@ def c_get_layer_crs(qgs_layers: QgsVectorLayer):
     return {"settings":qgs_layers.crs().authid(), "error": None}
 
 
-FIELD_VALUE_COLLECTOS = {
+FIELD_VALUE_COLLECTORS = {
     "defaultValue": c_get_default_value,
-    "value_field_index": c_get_value_field_index,
 }
 
 LAYER_VALUE_COLLECTORS = {
@@ -44,15 +79,11 @@ LAYER_VALUE_COLLECTORS = {
 
 def p_get_layer_settings(project: QgsProject, layer_id, setting_keys):
 
-    if layer_id is None:
-        return {"layer_settings": {}, "error": "layer_id not passed properly"}
+    try:
+        layer = require_vector_layer(project, layer_id)
+    except ValueError as error:
+        return {"layer_settings": {}, "error": str(error)}
     
-    layer = project.mapLayer(layer_id)
-
-    if layer is None:
-        return {"layer_settings": {}, "error": "The selected layer does not exists."}
-    if not isinstance(layer, QgsVectorLayer) or not layer.isValid():
-        return {"layer_settings": {}, "error": "Select a valid vector layer"}
     if not setting_keys:
         return {"layer_settings": {}, "error": "Settings selection not passed properly"}
     
@@ -71,34 +102,31 @@ def p_get_layer_settings(project: QgsProject, layer_id, setting_keys):
 
 
 def p_read_field_settings(project: QgsProject, layer_id, field_names, setting_keys):
-    
-    if layer_id is None:
-        return {"settings": {}, "error": "layer_id not passed properly"}
-    layer = project.mapLayer(layer_id)
-    
-    if layer is None:
-        return {"settings": {}, "error": "The selected layer does not exists."}
-    if not isinstance(layer, QgsVectorLayer) or not layer.isValid():
-        return {"settings": {}, "error": "Select a valid vector layer"}
     if not field_names:
         return {"settings": {}, "error": "Field selection not passed properly"}
     if not setting_keys:
         return {"settings": {}, "error": "Settings selection not passed properly"}
     
     for key in setting_keys:
-        if key not in FIELD_VALUE_COLLECTOS:
+        if key not in FIELD_VALUE_COLLECTORS:
             return {"settings": {}, "error": f"Unknown field setting: {key}"}
 
-    fields = layer.fields()
-    indices = {name: fields.indexFromName(name) for name in field_names}
-    for name, index in indices.items():
-        if index < 0:
-            return {"settings": {}, "error": f"Field {name} does not exist"}
+    try:
+        layer = require_vector_layer(project, layer_id)
+        fields = layer.fields()
+
+        indices = {
+            name: require_field_index(fields, name)
+            for name in field_names
+        }
+
+    except ValueError as error:
+        return {"settings": {}, "error": str(error)}
 
     settings = {}
     for name, index in indices.items():
         settings[name] = {
-            key: FIELD_VALUE_COLLECTOS[key](layer, index)
+            key: FIELD_VALUE_COLLECTORS[key](layer, index)
             for key in setting_keys
         }
 
@@ -114,13 +142,6 @@ def p_set_field_default(
         clear_default,
         ):
 
-    layer = project.mapLayer(layer_id)
-    if layer is None:
-        return {"settings": {}, "error": "The selected layer does not exists."}
-    if not isinstance(layer, QgsVectorLayer) or not layer.isValid():
-        return {"settings": {}, "error": "Select a valid vector layer"}
-    if not field_name:
-        return {"settings": {}, "error": "Field selection not passed properly"}
     # Clearing default is done by passing empty string. This step needs to be skipped in that case.
     if not expression and not clear_default:
         return {"settings": {}, "error": "Field default value not passed properly"}
@@ -138,9 +159,12 @@ def p_set_field_default(
     else:
         default_expression = QgsDefaultValue()
 
-    layer_fields = layer.fields()
+    try:
+        layer = require_vector_layer(project, layer_id)
+        field_index = require_field_index(layer.fields(), field_name)
 
-    field_index = layer_fields.indexFromName(field_name)
+    except ValueError as error:
+        return {"settings": {}, "error": str(error)}
 
     layer.setDefaultValueDefinition(field_index, default_expression)
     project.setDirty(True)
@@ -148,7 +172,7 @@ def p_set_field_default(
     return {
         "settings": {field_name: {"defaultValue": c_get_default_value(layer, field_index),}},
         "error": None,
-    }
+        }
 
 
 def p_read_project_crs(project: QgsProject):
