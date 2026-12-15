@@ -19,6 +19,7 @@
       ],
       "settings": {
         "python.defaultInterpreterPath": "/usr/bin/python3",
+        "python.analysis.typeCheckingMode": "basic",
         "python.analysis.extraPaths": [
           "/usr/share/qgis/python"
         ]

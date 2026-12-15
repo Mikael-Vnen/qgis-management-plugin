@@ -1,4 +1,5 @@
 from unicodedata import category
+from collections.abc import Callable
 from qgis.core import (
     QgsDefaultValue, 
     QgsExpression,
@@ -7,6 +8,7 @@ from qgis.core import (
     QgsFields,
     QgsVectorLayer
 )
+
 
 def require_vector_layer(
     project: QgsProject,
@@ -66,11 +68,14 @@ def c_get_layer_crs(layers: QgsVectorLayer):
     return {"settings":layers.crs().authid(), "error": None}
 
 
-FIELD_VALUE_COLLECTORS = {
+FieldCollector = Callable[[QgsVectorLayer, int], object]
+FIELD_VALUE_COLLECTORS: dict[str, FieldCollector] = {
     "defaultValue": c_get_default_value,
 }
 
-LAYER_VALUE_COLLECTORS = {
+
+LayerCollector = Callable[[QgsVectorLayer], object]
+LAYER_VALUE_COLLECTORS: dict[str, LayerCollector] = {
     "layer_crs": c_get_layer_crs
 }
 
