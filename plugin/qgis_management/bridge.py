@@ -1,95 +1,186 @@
+from functools import wraps
+from traceback import format_exc
+
 from qgis.PyQt.QtCore import (
     QObject, 
     pyqtSlot
 )
 
 from qgis.core import (
+    Qgis,
+    QgsMessageLog,
     QgsProject,
     QgsVectorLayer,
 )
 
-from qgis.utils import plugins, reloadPlugin
+from qgis.utils import (
+    plugins, 
+    reloadPlugin
+)
+
 from .field_settings import (
-    p_read_field_settings, 
-    p_set_field_default, 
-    p_read_project_crs, 
-    p_get_layer_settings
+    ManagementError,
+    SettingsResult,
+    p_read_field_setting,
+    p_read_layer_setting,
+    p_read_project_crs,
+    p_set_field_default,
+    require_vector_layer,
 )
 
 from .rule_compiler import p_preview_rule
 
+def handle_bridge_errors(slot):
+
+    @wraps(slot)
+    def wrapped(*args, **kwargs) -> SettingsResult:
+
+        try:
+            return slot(*args, **kwargs)
+
+        except ManagementError as error:
+            return {"response": None, "error": str(error)}
+
+        except Exception:
+            QgsMessageLog.logMessage(
+                f"{slot.__name__}\n{format_exc()}",
+                "QGIS Management",
+                Qgis.MessageLevel.Critical,
+            )
+
+            return {
+                "response": None,
+                "error": "bridge.unexpected",
+            }
+
+    return wrapped
+
+
 class ProjectBridge(QObject):
 
-    @pyqtSlot(result="QVariantList")
-    def b_list_current_layers(self):
-        project_layers = []
-        for layer in QgsProject.instance().mapLayers().values():
-            layer_dict = {
-                "name": layer.name(),
-                "id": layer.id()
-            }
-            project_layers.append(layer_dict)
-        return project_layers 
+    @pyqtSlot(result="QVariantMap")
+    @handle_bridge_errors
+    def b_list_current_layers(self) -> SettingsResult:
+
+        layers = [
+            {"name": layer.name(), "id": layer.id()}
+            for layer in QgsProject.instance().mapLayers().values()
+        ]
+
+        return {"response": layers, "error": None}
 
 
     @pyqtSlot(str, result="QVariantMap")
-    def b_list_vector_layer_fields(self, layer_id: str):
-        layer_fields = []
-        # Only vector layer supported currently
-        if isinstance((target_layer := QgsProject.instance().mapLayer(layer_id)), QgsVectorLayer):
-            for field in target_layer.fields():
-                field_dict = {
-                    "name": field.name(),
-                    "type": field.typeName()
-                }
-                layer_fields.append(field_dict)
-            return {"fields":layer_fields, "error": None}
-        elif target_layer == None:
-            return {"fields": [], "error": "Layer for that ID not found or you don't have a project open"}
-        else:
-            return {"fields": [], "error": f"Unsupported layer type: {str(target_layer)}"}
+    @handle_bridge_errors
+    def b_list_vector_layer_fields(
+        self,
+        layer_id: str,
+    ) -> SettingsResult:
 
-
-    @pyqtSlot(str, "QStringList", "QStringList", result="QVariantMap")
-    def b_get_field_settings(self, layer_id, field_names, setting_keys):
-        return p_read_field_settings(
-            QgsProject.instance(), layer_id, field_names, setting_keys
+        layer = require_vector_layer(
+            QgsProject.instance(),
+            layer_id,
         )
+
+        fields = [
+            {"name": field.name(), "type": field.typeName()}
+            for field in layer.fields()
+        ]
+
+        return {"response": fields, "error": None}
 
 
     @pyqtSlot(str, str, str, bool, bool, result="QVariantMap")
-    def b_set_field_default(self, layer_id, field_name, expression, apply_on_update, clear_default):
+    @handle_bridge_errors
+    def b_set_field_default(
+        self,
+        layer_id: str,
+        field_name: str,
+        expression: str,
+        apply_on_update: bool,
+        clear_default: bool,
+    ) -> SettingsResult:
+
         return p_set_field_default(
-            QgsProject.instance(), layer_id, field_name, expression, apply_on_update, clear_default
+            QgsProject.instance(),
+            layer_id,
+            field_name,
+            expression,
+            apply_on_update,
+            clear_default,
         )
 
 
-    @pyqtSlot(str, result=str)
-    def b_refresh_plugin(self, plugin_name): 
-        if not isinstance(plugin_name, str):
-            return f"Type error: Expected type string for plugin_name, got {type(plugin_name)}"
-        if plugin_name == '':
-            return "Empty field passed as plugin name"
-        result = reloadPlugin(plugin_name)
-        if result:
-            plugin = plugins[plugin_name]
-            plugin.open_window()
-        return str(result)
+    @pyqtSlot(str, result="QVariantMap")
+    @handle_bridge_errors
+    def b_refresh_plugin(
+        self,
+        plugin_name: str,
+    ) -> SettingsResult:
+
+        if plugin_name != "qgis_management":
+            raise ManagementError("plugin.invalidName")
+
+        if not reloadPlugin(plugin_name):
+            raise ManagementError("plugin.reloadFailed")
+
+        plugins[plugin_name].open_window()
+
+        return {"response": True, "error": None}
 
 
     @pyqtSlot(str, "QVariantMap", result="QVariantMap")
-    def b_preview_rule(self, layer_id, rule):
-        return p_preview_rule(QgsProject.instance(), layer_id, rule)
+    @handle_bridge_errors
+    def b_preview_rule(
+        self,
+        layer_id: str,
+        rule: dict,
+    ) -> SettingsResult:
+
+        result = p_preview_rule(QgsProject.instance(), layer_id, rule)
+        error = result["error"]
+
+        if error is not None:
+
+            QgsMessageLog.logMessage(
+                f"{error['code']} at {error['path']}: {error['params']}",
+                "QGIS Management",
+                Qgis.MessageLevel.Info,
+                notifyUser=False,
+            )
+
+            return {"response": None, "error": error["code"]}
+
+        return {"response": result["expression"], "error": None}
 
 
     @pyqtSlot(result="QVariantMap")
-    def b_get_project_crs(self):
+    @handle_bridge_errors
+    def b_get_project_crs(self) -> SettingsResult:
         return p_read_project_crs(QgsProject.instance())
 
 
-    @pyqtSlot(str, "QStringList", result="QVariantMap")
-    def b_get_layer_settings(self, layer_id, settings_keys):
-        return p_get_layer_settings(QgsProject.instance(), layer_id, settings_keys)
+    @pyqtSlot(str, str, result="QVariantMap")
+    @handle_bridge_errors
+    def b_read_layer_setting(self, layer_id: str, setting_key: str) -> SettingsResult:
+
+        return p_read_layer_setting(
+            QgsProject.instance(),
+            layer_id,
+            setting_key,
+        )
+
+
+    @pyqtSlot(str, str, str, result="QVariantMap")
+    @handle_bridge_errors
+    def b_read_field_setting(self, layer_id: str, field_name: str, setting_key: str) -> SettingsResult:
+
+        return p_read_field_setting(
+            QgsProject.instance(),
+            layer_id,
+            field_name,
+            setting_key,
+        )
 
         
 
