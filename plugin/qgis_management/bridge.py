@@ -10,7 +10,6 @@ from qgis.core import (
     Qgis,
     QgsMessageLog,
     QgsProject,
-    QgsVectorLayer,
 )
 
 from qgis.utils import (
@@ -29,6 +28,17 @@ from .field_settings import (
 )
 
 from .rule_compiler import p_preview_rule
+
+
+def require_project() -> QgsProject:
+
+    project = QgsProject.instance()
+
+    if project is None:
+        raise ManagementError("project.unavailable")
+
+    return project
+
 
 def handle_bridge_errors(slot):
 
@@ -64,7 +74,7 @@ class ProjectBridge(QObject):
 
         layers = [
             {"name": layer.name(), "id": layer.id()}
-            for layer in QgsProject.instance().mapLayers().values()
+            for layer in require_project().mapLayers().values()
         ]
 
         return {"response": layers, "error": None}
@@ -78,7 +88,7 @@ class ProjectBridge(QObject):
     ) -> SettingsResult:
 
         layer = require_vector_layer(
-            QgsProject.instance(),
+            require_project(),
             layer_id,
         )
 
@@ -102,7 +112,7 @@ class ProjectBridge(QObject):
     ) -> SettingsResult:
 
         return p_set_field_default(
-            QgsProject.instance(),
+            require_project(),
             layer_id,
             field_name,
             expression,
@@ -157,7 +167,7 @@ class ProjectBridge(QObject):
     @pyqtSlot(result="QVariantMap")
     @handle_bridge_errors
     def b_get_project_crs(self) -> SettingsResult:
-        return p_read_project_crs(QgsProject.instance())
+        return p_read_project_crs(require_project())
 
 
     @pyqtSlot(str, str, result="QVariantMap")
@@ -165,7 +175,7 @@ class ProjectBridge(QObject):
     def b_read_layer_setting(self, layer_id: str, setting_key: str) -> SettingsResult:
 
         return p_read_layer_setting(
-            QgsProject.instance(),
+            require_project(),
             layer_id,
             setting_key,
         )
@@ -176,7 +186,7 @@ class ProjectBridge(QObject):
     def b_read_field_setting(self, layer_id: str, field_name: str, setting_key: str) -> SettingsResult:
 
         return p_read_field_setting(
-            QgsProject.instance(),
+            require_project(),
             layer_id,
             field_name,
             setting_key,
