@@ -1,5 +1,31 @@
 let bridgePromise = null
 
+
+function requireText(value, label) {
+  // Use trim() only to detect blank input. Pass the original name to QGIS.
+  if (typeof value !== 'string' || value.trim() === '') {
+    throw new TypeError(`${label} must be a non-empty string.`)
+  }
+}
+
+
+// Collect the arguments after the Python slot name into an array.
+function callQgis(method, ...args) {
+  return withTimeout(async () => {
+    const bridge = await qgisGetProjectBridge()
+
+    // Look up the slot by name, e.g. bridge['b_read_field_setting'].
+    if (typeof bridge[method] !== 'function') {
+      throw new Error(`QGIS bridge method unavailable: ${method}`)
+    }
+
+    // Spread the arguments back out. Qt calls the final argument (resolve)
+    // with Python's { response, error } object, which React receives unchanged.
+    return new Promise(resolve => bridge[method](...args, resolve))
+  })
+}
+
+
 export function qgisGetProjectBridge() {
   if (bridgePromise !== null) {
     return bridgePromise
@@ -49,136 +75,74 @@ async function withTimeout(operation, timeoutMs = 10000) {
 
 
 export async function refreshPlugin(pluginName) {
-
-  if (typeof pluginName !== 'string') {
-    return 'Wrong dtype'
-  }
-  
-  return withTimeout(async () => {
-    const bridge = await qgisGetProjectBridge()
-
-    return new Promise((resolve) => {
-      bridge.b_refresh_plugin(pluginName, resolve)
-    })
-  })
+  requireText(pluginName, 'Plugin name')
+  return callQgis('b_refresh_plugin', pluginName)
 }
 
 
-export async function qgisListCurrentLayers() {
-  return withTimeout(async () => {
-    const bridge = await qgisGetProjectBridge()
-
-    return new Promise((resolve) => {
-      bridge.b_list_current_layers(resolve)
-    })
-  })
+export function qgisListCurrentLayers() {
+  return callQgis('b_list_current_layers')
 }
 
 
 export async function qgisGetFieldsFromLayer(layerId) {
-
-  if (typeof layerId !== 'string' || layerId.trim() === '') {
-    throw new TypeError('Select a layer before requesting its fields.')
-  }
-
-  return withTimeout(async () => {
-    const bridge = await qgisGetProjectBridge()
-
-    return new Promise((resolve) => {
-      bridge.b_list_vector_layer_fields(layerId, resolve)
-    })
-  })
+  requireText(layerId, 'Layer ID')
+  return callQgis('b_list_vector_layer_fields', layerId)
 }
 
 
-export async function qgisReadFieldSettings(layerId, fieldNames, settingKeys) {
-  if (typeof layerId !== 'string' || layerId.trim() === '') {
-    throw new TypeError('Select a layer before requesting field settings.')
-  }
-
-  if (
-    !Array.isArray(fieldNames) ||
-    fieldNames.length === 0 ||
-    fieldNames.some(name => typeof name !== 'string' || name.trim() === '')
-  ) {
-    throw new TypeError('Provide at least one valid field name.')
-  }
-
-  if (
-    !Array.isArray(settingKeys) ||
-    settingKeys.length === 0 ||
-    settingKeys.some(key => typeof key !== 'string' || key.trim() === '')
-  ) {
-    throw new TypeError('Provide at least one valid setting key.')
-  }
-
-  return withTimeout(async () => {
-    const bridge = await qgisGetProjectBridge()
-
-    return new Promise((resolve) => {
-      bridge.b_get_field_settings(
-        layerId,
-        fieldNames,
-        settingKeys,
-        resolve,
-      )
-    })
-  })
+export async function qgisReadFieldSetting(layerId, fieldName, settingKey) {
+  requireText(layerId, 'Layer ID')
+  requireText(fieldName, 'Field name')
+  requireText(settingKey, 'Setting key')
+  return callQgis('b_read_field_setting', layerId, fieldName, settingKey)
 }
 
 
-export async function qgisSetFieldDefault(layerId, fieldName, expression, applyOnUpdate, clearDefault) {
-  if (
-    [layerId, fieldName].some(
-      value => typeof value !== 'string' || value.trim() === '',
-    )
-  ) {
-    throw new TypeError('Select a layer and a field.')
-  }
+export async function qgisSetFieldDefault(
+  layerId,
+  fieldName,
+  expression,
+  applyOnUpdate,
+  clearDefault,
+) {
+  requireText(layerId, 'Layer ID')
+  requireText(fieldName, 'Field name')
 
   if (typeof expression !== 'string') {
     throw new TypeError('Expected an expression string.')
   }
 
-  if (typeof applyOnUpdate !== "boolean") {
-    throw new TypeError('Apply on update flag missing')
+  if (typeof applyOnUpdate !== 'boolean' || typeof clearDefault !== 'boolean') {
+    throw new TypeError('Apply on update and clear default must be booleans.')
   }
 
-  if (typeof clearDefault !== "boolean") {
-    throw new TypeError('Clear default flag missing')
-  }
-
-  return withTimeout(async () => {
-    const bridge = await qgisGetProjectBridge()
-
-    return new Promise((resolve) => {
-      bridge.b_set_field_default(
-        layerId, fieldName, expression, applyOnUpdate, clearDefault, resolve,
-      )
-    })
-  })
+  return callQgis(
+    'b_set_field_default',
+    layerId,
+    fieldName,
+    expression,
+    applyOnUpdate,
+    clearDefault,
+  )
 }
 
 
 export async function qgisPreviewRule(layerId, rule) {
-  if (typeof layerId !== 'string' || layerId.trim() === '') {
-    throw new TypeError('Select a layer before previewing a rule.')
+  requireText(layerId, 'Layer ID')
+
+  if (!rule || typeof rule !== 'object' || Array.isArray(rule)) {
+    throw new TypeError('Expected a rule object.')
   }
 
-  return withTimeout(async () => {
-    const bridge = await qgisGetProjectBridge()
-
-    return new Promise((resolve) => {
-      bridge.b_preview_rule(layerId, rule, resolve)
-    })
-  })
+  return callQgis('b_preview_rule', layerId, rule)
 }
 
 
 export async function qgisGetProjectCrs() {
   return withTimeout(async () => {
-    const bridge = await qgisGetProjectBridge()
 
+    const bridge = await qgisGetProjectBridge()
     return new Promise((resolve) => {
       bridge.b_get_project_crs(resolve)
     })
@@ -186,28 +150,8 @@ export async function qgisGetProjectCrs() {
 }
 
 
-export async function qgisReadLayerSettings(layerId, settingKeys) {
-  if (typeof layerId !== 'string' || layerId.trim() === '') {
-    throw new TypeError('Layer selection not passed properly')
-  }
-
-  if (
-    !Array.isArray(settingKeys) ||
-    settingKeys.length === 0 ||
-    settingKeys.some(key => typeof key !== 'string' || key.trim() === '')
-  ) {
-    throw new TypeError('Provide at least one valid setting key.')
-  }
-
-  return withTimeout(async () => {
-    const bridge = await qgisGetProjectBridge()
-
-    return new Promise((resolve) => {
-      bridge.b_get_layer_settings(
-        layerId,
-        settingKeys,
-        resolve,
-      )
-    })
-  })
+export async function qgisReadLayerSetting(layerId, settingKey) {
+  requireText(layerId, 'Layer ID')
+  requireText(settingKey, 'Setting key')
+  return callQgis('b_read_layer_setting', layerId, settingKey)
 }

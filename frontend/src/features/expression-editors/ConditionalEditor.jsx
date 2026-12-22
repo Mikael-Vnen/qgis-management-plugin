@@ -21,6 +21,9 @@ const labels = {
   comparisonValue: 'Matches value',
   isNull: 'is NULL or Empty',
   operator: 'Operator',
+  previewReady: 'Preview ready. No changes applied.',
+  previewFailed: 'Could not preview the rule.',
+  invalidPreview: 'QGIS returned an invalid expression.',
 }
 
 
@@ -96,7 +99,7 @@ function RuleValueInput({ label, node, fields, onChange }) {
 }
 
 
-export default function ConditionalEditor({ layerId, fields, onUseExpression  }) {
+export default function ConditionalEditor({ layerId, fields, onUseExpression, onNotify }) {
 
   if (!Array.isArray(fields)) {
         throw new TypeError(`ConditionalEditor expected a field array; received: ${JSON.stringify(fields)}`)
@@ -137,18 +140,24 @@ export default function ConditionalEditor({ layerId, fields, onUseExpression  })
     try {
       const result = await qgisPreviewRule(layerId, buildRule(draft))
 
-      if (result.error) {
-        const { code, params } = result.error
-        setError(
-          code === 'rule.unknownField'
-            ? `${labels.unknownField} ${params.name}`
-            : `${labels.previewFailed} (${code})`
-        )
-      } else {
-        setPreview(result.expression)
+      if (result.error !== null) {
+        throw new Error(result.error)
       }
+
+      if (typeof result.response !== 'string' || !result.response.trim()) {
+        throw new TypeError(labels.invalidPreview)
+      }
+      setPreview(result.response)
+      onNotify?.(labels.previewReady, 'success')
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      const reason = err instanceof Error ? err.message : String(err)
+      const message = reason === 'rule.unknownField'
+        ? labels.unknownField
+        : `${labels.previewFailed} (${reason})`
+
+      setError(message)
+      onNotify?.(message, 'error')
+
     } finally {
       setPreviewing(false)
     }
@@ -225,7 +234,11 @@ export default function ConditionalEditor({ layerId, fields, onUseExpression  })
         )}
       </fieldset>
 
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p className="error-text" role={onNotify ? undefined : 'alert'}>
+          {error}
+        </p>
+      )}
     </section>
   )
 }

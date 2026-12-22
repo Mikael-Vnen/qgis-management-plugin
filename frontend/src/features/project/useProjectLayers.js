@@ -17,12 +17,19 @@ export default function useProjectLayers() {
     try {
       const result = await qgisListCurrentLayers()
 
-      if (!Array.isArray(result)) {
+      // Handle errors reported by Python.
+      if (result.error !== null) {
+        throw new Error(result.error)
+      }
+
+      // Verify that the response contains the expected data type.
+      if (!Array.isArray(result.response)) {
         throw new TypeError('QGIS returned an invalid layer list.')
       }
 
+      // Prevent an older request from overwriting newer results.
       if (requestId === latestRequest.current) {
-        setLayers(result)
+        setLayers(result.response)
       }
     } catch (err) {
       if (requestId === latestRequest.current) {

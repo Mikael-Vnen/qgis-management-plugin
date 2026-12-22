@@ -13,7 +13,7 @@ import LayerPage from './features/layers/LayerPage.jsx'
 import './App.css'
 
 function App() {
-  const [refreshError, setReError] = useState('')
+  const [refreshError, setRefreshError] = useState('')
   const project = useProjectLayers()
   const [layerId, setLayerId] = useState(null)
   const layer = project.layers?.find(item => item.id === layerId)
@@ -25,20 +25,20 @@ function App() {
   }, [layerId, project.layers, layer])
 
   async function callRefresh() {
-    
-    setReError('')
+    setRefreshError('')
+
     const pluginName = 'qgis_management'
+
     try {
       const result = await refreshPlugin(pluginName)
-      
-      if (result == 'False'){
-        setReError('Refresh returned false')
-      } else {
-        setReError(result)
+
+      if (result.error !== null) {
+        throw new Error(result.error)
       }
+
     } catch (err) {
-      setReError(err instanceof Error ? err.message : String(err))
-    } 
+      setRefreshError(err instanceof Error ? err.message : String(err))
+    }
   }
 
   return (

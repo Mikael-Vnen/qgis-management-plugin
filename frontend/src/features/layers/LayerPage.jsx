@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { qgisGetFieldsFromLayer, qgisReadLayerSettings  } from '../../qgisBridge.js'
+import { qgisGetFieldsFromLayer, qgisReadLayerSetting  } from '../../qgisBridge.js'
 import DefaultValueEditor from '../field-settings/DefaultValueEditor.jsx'
 
 export default function LayerPage({ layer, onBack }) {
@@ -17,18 +17,24 @@ export default function LayerPage({ layer, onBack }) {
       try {
         const result = await qgisGetFieldsFromLayer(layer.id)
 
-        if (result.error !== null) throw new Error(result.error)
-        if (!Array.isArray(result.fields)) {
+        if (result.error !== null) {
+          throw new Error(result.error)
+        }
+
+        if (!Array.isArray(result.response)) {
           throw new TypeError('QGIS returned an invalid field list.')
         }
 
-        if (active) setFields(result.fields)
+        // Ignore results if the effect has already been cleaned up.
+        if (active) setFields(result.response)
+
       } catch (err) {
         if (active) {
           setError(err instanceof Error ? err.message : String(err))
         }
       }
     }
+
     loadFields()
     return () => {
       active = false
@@ -37,19 +43,25 @@ export default function LayerPage({ layer, onBack }) {
 
   async function readLayerCrs() {
     if (editorBusy) return
-    const setting_key = 'layer_crs'
+
     setEditorBusy(true)
     setLayerCrsError('')
     setLayerCrs(null)
 
     try {
-      const result = await qgisReadLayerSettings(layer.id, [setting_key])
-      if (result.error !== null) throw new Error(result.error)
+      const result = await qgisReadLayerSetting(layer.id, 'layer_crs')
 
-      const entry = result.layer_settings[setting_key]
-      if (entry.error !== null) throw new Error(entry.error)
+      if (result.error !== null) {
+        throw new Error(result.error)
+      }
 
-      setLayerCrs(entry.settings)
+      // Expect a CRS identifier, e.g. "EPSG:3067".
+      if (typeof result.response !== 'string' || !result.response.trim()) {
+        throw new TypeError('QGIS returned an invalid CRS identifier.')
+      }
+
+      setLayerCrs(result.response)
+
     } catch (err) {
       setLayerCrsError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -72,8 +84,11 @@ export default function LayerPage({ layer, onBack }) {
         <p>{layerCrs}</p>
       )}
 
-      {layerCrsError === null && <p></p>}
-      {layerCrsError !== null && <p className='error-text'>{layerCrsError}</p>}
+      {layerCrsError && (
+        <p className="error-text" role="alert">
+          {layerCrsError}
+        </p>
+      )}
 
       <section className="align-left">
         {error && <p role="alert">{error}</p>}

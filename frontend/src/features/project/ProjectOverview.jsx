@@ -6,18 +6,32 @@ export default function ProjectOverview({ project, onOpenLayer }) {
   const { layers, loading, refreshLayers } = project
   const [projectCrs, setProjectCrs] = useState(null)
   const [projectCrsError, setProjectCrsError] = useState(null)
+  const [loadingCrs, setLoadingCrs] = useState(false)
 
   async function readProjectCrs() {
+    setLoadingCrs(true)
     setProjectCrsError(null)
     setProjectCrs(null)
-    const result = await qgisGetProjectCrs()
 
-    if (result.error !== null){
-      setProjectCrsError('Failed to get crs, instead got error: ' + result.error)
-      return
+    try {
+      const result = await qgisGetProjectCrs()
+
+      if (result.error !== null) {
+        throw new Error(result.error)
+      }
+
+      // Expect a CRS identifier, e.g. "EPSG:3067".
+      if (typeof result.response !== 'string' || !result.response.trim()) {
+        throw new TypeError('QGIS returned an invalid CRS identifier.')
+      }
+
+      setProjectCrs(result.response)
+
+    } catch (err) {
+      setProjectCrsError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setLoadingCrs(false)
     }
-    
-    setProjectCrs(result.settings)   
   }
 
   return (
@@ -47,8 +61,8 @@ export default function ProjectOverview({ project, onOpenLayer }) {
         </ul>
       )}
 
-      <button type="button" onClick={readProjectCrs} disabled={loading}>
-        {loading ? 'Loading layers…' : 'Get project CRS'}
+      <button type="button" onClick={readProjectCrs} disabled={loading || loadingCrs}>
+        {loadingCrs ? 'Loading CRS…' : 'Get project CRS'}
       </button>
 
       {projectCrs && (

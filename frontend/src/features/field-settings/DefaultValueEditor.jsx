@@ -3,7 +3,7 @@ import ConditionalEditor from '../expression-editors/ConditionalEditor.jsx'
 import CommonExpressionEditor from '../expression-editors/CommonExpressionEditor.jsx'
 import {useToast, ToastWindow} from '../project/Toast.jsx'
 import {
-  qgisReadFieldSettings,
+  qgisReadFieldSetting,
   qgisSetFieldDefault,
 } from '../../qgisBridge.js'
 
@@ -15,21 +15,42 @@ export default function DefaultValueEditor({
   fields
 }) {
   const { toast, showToast, hideToast } = useToast();
-  const [defaults, setDefaults] = useState(null)
-  const [defaultsError, setDefaultError] = useState('')
+  // undefined = not retrieved, null = no default configured.
+  const [defaultRule, setDefaultRule] = useState(undefined)
+  const [defaultError, setDefaultError] = useState('')
   const [expressionDraft, setExpressionDraft] = useState('')
   const [applyOnUpdateDraft, setApplyOnUpdateDraft] = useState(false)
   const [saveMessage, setSaveMessage] = useState('')
   const [editorMode, setEditorMode] = useState('conditional')
 
-  const defaultRule = defaults?.[fieldName]?.defaultValue
+  //const defaultRule = defaults?.[fieldName]?.defaultValue
 
   const canEditDefault = Boolean(
     layerId &&
     fieldName &&
-    defaults !== null &&
     defaultRule !== undefined
   )
+
+  const syncDefaultRule = useCallback((rule) => {
+
+    // A null rule is valid and means no default is configured.
+    // Otherwise, verify that the expected properties are present.
+    if (
+      rule !== null &&
+      (
+        typeof rule?.expression !== 'string' ||
+        typeof rule?.applyOnUpdate !== 'boolean'
+      )
+    ) {
+      throw new TypeError('QGIS returned an invalid default rule.')
+    }
+
+    // Synchronize the stored rule and editable form values.
+    setDefaultRule(rule)
+    setExpressionDraft(rule?.expression ?? '')
+    setApplyOnUpdateDraft(rule?.applyOnUpdate ?? false)
+
+  }, [])
 
   function handleUseExpression(expression) {
     setExpressionDraft(expression)
@@ -45,6 +66,7 @@ export default function DefaultValueEditor({
             layerId={layerId}
             fields={fields}
             onUseExpression={handleUseExpression}
+            onNotify={showToast}
           />
         )
 
@@ -53,6 +75,7 @@ export default function DefaultValueEditor({
           <CommonExpressionEditor
             layerId={layerId}
             onUseExpression={handleUseExpression}
+            onNotify={showToast}
           />
         )
 
@@ -61,88 +84,92 @@ export default function DefaultValueEditor({
     }
   }
 
-  async function applyFieldDefault(expression, applyOnUpdate, clearDefault = false) {
-
+  async function applyFieldDefault(
+    expression,
+    applyOnUpdate,
+    clearDefault = false,
+  ) {
     if (loading) return
 
     setDefaultError('')
     setSaveMessage('')
 
     if (!canEditDefault) {
-    setDefaultError('Retrieve the selected field’s default before editing.')
-    return
+      const message = 'Retrieve the selected field’s default before editing.'
+      setDefaultError(message)
+      showToast(message, 'error')
+      return
     }
 
     onLoadingChange(true)
 
     try {
-    const result = await qgisSetFieldDefault(
+      hideToast()
+      const result = await qgisSetFieldDefault(
         layerId,
         fieldName,
         expression,
         applyOnUpdate,
         clearDefault,
-    )
-
-    if (result.error !== null) {
-        throw new Error(result.error)
-    }
-
-    const rule = result.settings[fieldName].defaultValue
-
-    setDefaults(result.settings)
-    setExpressionDraft(rule?.expression ?? '')
-    setApplyOnUpdateDraft(rule?.applyOnUpdate ?? false)
-    setSaveMessage('Applied in QGIS. Save the project to keep the change.')
-    showToast('Applied in QGIS. Save the project to keep the change.', 'success')
-
-    } catch (err) {
-    setDefaultError(err instanceof Error ? err.message : String(err))
-    } finally {
-    onLoadingChange(false)
-    }
-  }
-
-  const getFieldDefaults = useCallback(async () => {
-
-    onLoadingChange(true)
-    setDefaults(null)
-    setDefaultError('')
-
-    if (!layerId || !fieldName) {
-        setDefaultError('Layer not selected')
-        onLoadingChange(false)
-        return
-    } 
-    
-    try {
-      const result = await qgisReadFieldSettings(
-          layerId, 
-          [fieldName], 
-          ['defaultValue']
       )
 
       if (result.error !== null) {
-          setDefaults(null)
-          setDefaultError(result.error)
-          showToast(result.error, 'success')
-      } else {
-          const rule = result.settings[fieldName].defaultValue
-          setDefaults(result.settings)
-          setExpressionDraft(rule?.expression ?? '')
-          setApplyOnUpdateDraft(rule?.applyOnUpdate ?? false)
-          setSaveMessage('')
+        throw new Error(result.error)
       }
+
+      // Use the configuration returned by QGIS after writing.
+      syncDefaultRule(result.response)
+
+      const message = clearDefault
+        ? 'Default cleared. Save the QGIS project to keep the change.'
+        : 'Default applied. Save the QGIS project to keep the change.'
+
+      setSaveMessage(message)
+      showToast(message, 'success')
+
     } catch (err) {
-      setDefaultError(err instanceof Error ? err.message : String(err))
+      const message = err instanceof Error ? err.message : String(err)
+      setDefaultError(message)
+      showToast(message, 'error')
     } finally {
       onLoadingChange(false)
     }
-  }, [layerId, fieldName, onLoadingChange])
+  }
+
+  const getFieldDefault = useCallback(async () => {
+
+    onLoadingChange(true)
+    setDefaultRule(undefined)
+    setDefaultError('')
+    setSaveMessage('')
+
+    try {
+      hideToast()
+      const result = await qgisReadFieldSetting(
+        layerId,
+        fieldName,
+        'defaultValue',
+      )
+
+      if (result.error !== null) {
+        throw new Error(result.error)
+      }
+
+      syncDefaultRule(result.response)
+
+    } catch (err) {
+        const message = err instanceof Error ? err.message : String(err)
+        setDefaultError(message)
+        showToast(message, 'error')
+    } finally {
+      onLoadingChange(false)
+    }
+
+  }, [layerId, fieldName, onLoadingChange, syncDefaultRule, showToast, hideToast])
 
   useEffect(() => {
-    getFieldDefaults()
-  }, [getFieldDefaults])
+    getFieldDefault()
+  }, [getFieldDefault])
 
   return (
     <section id="field-default-values">
@@ -167,22 +194,22 @@ export default function DefaultValueEditor({
 
         </fieldset>
 
-        <button type="button" onClick={getFieldDefaults} disabled={loading}>
+        <button type="button" onClick={getFieldDefault} disabled={loading}>
           Refresh default value
         </button>
 
-        {defaultsError && <p id="field-defaults-error" className="error-text" role="alert"> {defaultsError}</p>}
+        {defaultError && <p id="field-defaults-error" className="error-text" role="alert"> {defaultError}</p>}
        
-        {defaults === null ? (
-          <p>Default values will be shown here</p>
+        {defaultRule === undefined ? (
+          loading && <p role="status">Loading default value…</p>
         ) : defaultRule === null ? (
           <p>No QGIS default-value rule is configured for this field.</p>
-        ) : defaultRule === undefined ? (
-          <p role="alert">The response did not contain the requested setting.</p>
         ) : (
           <div>
             <p>Expression: <code>{defaultRule.expression}</code></p>
-            <p>Apply on update: {defaultRule.applyOnUpdate ? 'Yes' : 'No'}</p>
+            <p>
+              Apply on update: {defaultRule.applyOnUpdate ? 'Yes' : 'No'}
+            </p>
           </div>
         )}
 
