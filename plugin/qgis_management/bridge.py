@@ -39,6 +39,7 @@ def require_project() -> QgsProject:
 
     return project
 
+project = require_project()
 
 def handle_bridge_errors(slot):
 
@@ -72,9 +73,10 @@ class ProjectBridge(QObject):
     @handle_bridge_errors
     def b_list_current_layers(self) -> SettingsResult:
 
+        project = require_project()
         layers = [
             {"name": layer.name(), "id": layer.id()}
-            for layer in require_project().mapLayers().values()
+            for layer in project.mapLayers().values()
         ]
 
         return {"response": layers, "error": None}
@@ -87,8 +89,9 @@ class ProjectBridge(QObject):
         layer_id: str,
     ) -> SettingsResult:
 
+        project = require_project()
         layer = require_vector_layer(
-            require_project(),
+            project,
             layer_id,
         )
 
@@ -110,9 +113,10 @@ class ProjectBridge(QObject):
         apply_on_update: bool,
         clear_default: bool,
     ) -> SettingsResult:
-
+        
+        project = require_project()
         return p_set_field_default(
-            require_project(),
+            project,
             layer_id,
             field_name,
             expression,
@@ -147,7 +151,8 @@ class ProjectBridge(QObject):
         rule: dict,
     ) -> SettingsResult:
 
-        result = p_preview_rule(QgsProject.instance(), layer_id, rule)
+        project = require_project()
+        result = p_preview_rule(project, layer_id, rule)
         error = result["error"]
 
         if error is not None:
@@ -167,15 +172,18 @@ class ProjectBridge(QObject):
     @pyqtSlot(result="QVariantMap")
     @handle_bridge_errors
     def b_get_project_crs(self) -> SettingsResult:
-        return p_read_project_crs(require_project())
+
+        project = require_project()
+        return p_read_project_crs(project)
 
 
     @pyqtSlot(str, str, result="QVariantMap")
     @handle_bridge_errors
     def b_read_layer_setting(self, layer_id: str, setting_key: str) -> SettingsResult:
 
+        project = require_project()
         return p_read_layer_setting(
-            require_project(),
+            project,
             layer_id,
             setting_key,
         )
@@ -185,8 +193,9 @@ class ProjectBridge(QObject):
     @handle_bridge_errors
     def b_read_field_setting(self, layer_id: str, field_name: str, setting_key: str) -> SettingsResult:
 
+        project = require_project()
         return p_read_field_setting(
-            require_project(),
+            project,
             layer_id,
             field_name,
             setting_key,

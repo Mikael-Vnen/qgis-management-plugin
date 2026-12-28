@@ -96,7 +96,7 @@ LAYER_VALUE_COLLECTORS: dict[str, LayerCollector] = {
 }
 
 
-def p_read_layer_setting(project: QgsProject, layer_id: str, setting_key: str):
+def p_read_layer_setting(project: QgsProject, layer_id: str, setting_key: str) -> SettingsResult:
 
     try:
         layer = require_vector_layer(project, layer_id)
