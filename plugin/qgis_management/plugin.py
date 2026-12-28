@@ -1,5 +1,5 @@
 from pathlib import Path
-from qgis.PyQt.QtCore import QUrl
+from qgis.PyQt.QtCore import QUrl, Qt
 from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import QAction
 from PyQt5.QtWebChannel import QWebChannel
@@ -62,6 +62,16 @@ class QgisManagement:
         self.window.page().runJavaScript(
             "window.dispatchEvent(new Event('qgis-window-opened'))"
         )
+
+    # Restore the window without losing its previous maximized state.
+    if self.window.isMinimized():
+      
+      state = self.window.windowState()
+      # Qt represents window states using bitwise flags.
+      # Inverting (~) the minimized flag and applying bitwise AND (&)
+      # clears only that flag, preserving other states such as maximized.
+      # Using showNormal() would reset those states as well.
+      self.window.setWindowState(state & ~Qt.WindowMinimized)
 
     self.window.show()
     self.window.raise_()
