@@ -17,7 +17,47 @@ def compile_rule(rule: dict, available_fields: set[str]) -> str:
     if type(version) is not int or version != 1:
         raise RuleError("rule.unsupportedVersion", "version")
 
-    def compile_node(node, path):
+
+    def compile_condition(node: object, path: str) -> str:
+        match node:
+
+            case {"op": "equals", "left": left, "right": right}:
+                lhs = compile_node(left, f"{path}.left")
+                rhs = compile_node(right, f"{path}.right")
+
+                return f"({lhs} = {rhs})"
+
+            case {"op": "is_null", "operand": operand}:
+                expression = compile_node(operand, f"{path}.operand")
+
+                return f"({expression} IS NULL)"
+
+            case {"op": ("and" | "or") as operator, "conditions": conditions}:
+
+                if not isinstance(conditions, list) or not conditions:
+                    raise RuleError("rule.invalidGroup", f"{path}.conditions")
+
+                # Each child can be a single condition or another group.
+                parts = [
+                    compile_condition(child, f"{path}.conditions[{index}]")
+                    for index, child in enumerate(conditions)
+                ]
+
+                # A single condition doesn't require a logical operator.
+                if len(parts) == 1:
+                    return parts[0]
+
+                # Parentheses preserve the user's grouping when
+                # combining AND and OR operations.
+                separator = " AND " if operator == "and" else " OR "
+
+                return f"({separator.join(parts)})"
+
+            case _:
+                raise RuleError("rule.invalidNode", path)
+            
+
+    def compile_node(node: object, path: str) -> str:
         match node:
             case {"op": "field", "name": str() as name}:
                 if name not in available_fields:
@@ -26,15 +66,6 @@ def compile_rule(rule: dict, available_fields: set[str]) -> str:
 
             case {"op": "literal", "value": str() as value}:
                 return QgsExpression.quotedValue(value)
-
-            case {"op": "equals", "left": left, "right": right}:
-                lhs = compile_node(left, f"{path}.left")
-                rhs = compile_node(right, f"{path}.right")
-                return f"({lhs} = {rhs})"
-
-            case {"op": "is_null", "operand": operand}:
-                expression = compile_node(operand, f"{path}.operand")
-                return f"({expression} IS NULL)"
             
             case {"op": "if", "when": condition, "then": yes, "else": no}:
                 test = compile_node(condition, f"{path}.when")
@@ -53,8 +84,9 @@ def compile_rule(rule: dict, available_fields: set[str]) -> str:
                 # It's QGIS specific function not a Python one, so those quotes have different purpose.
                 return "uuid('WithoutBraces')"
 
+            # Delegate remaining operations to the condition compiler.
             case _:
-                raise RuleError("rule.invalidNode", path)
+                return compile_condition(node, path)
 
     return compile_node(rule["root"], "root")
 
