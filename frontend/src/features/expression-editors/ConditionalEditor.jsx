@@ -1,11 +1,14 @@
-import { useState } from 'react'
+import { useState, useReducer } from 'react'
 import { qgisPreviewRule } from '../../qgisBridge.js'
+import ConditionGroup from './ConditionGroup.jsx'
+import {
+  conditionReducer,
+  createConditionState,
+} from './conditionReducer.js'
 
 const labels = {
   title: 'Build a conditional expression',
-  sourceField: 'If field: ',
   chooseField: 'Select a field…',
-  equals: 'equals this text',
   then: 'Use this value',
   otherwise: 'Otherwise use',
   preview: 'Preview rule',
@@ -18,28 +21,92 @@ const labels = {
   textInputLabel: 'Text',
   fieldValueFlavorText: 'Value from field',
   fieldInputLabel: 'Field',
-  comparisonValue: 'Matches value',
-  isNull: 'is NULL or Empty',
-  operator: 'Operator',
   previewReady: 'Preview ready. No changes applied.',
   previewFailed: 'Could not preview the rule.',
   invalidPreview: 'QGIS returned an invalid expression.',
 }
 
 
-function buildRule({ sourceField, operator, compareValue, thenValue, elseValue }) {
-  const source = { op: 'field', name: sourceField }
-
-  let condition
-  if (operator === 'is_null') {
-    condition = { op: 'is_null', operand: source }
-  } else {
-    condition = { op: 'equals', left: source, right: compareValue }
+function isValueReady(value) {
+  // Empty text is valid, but an unselected field is not.
+  if (value.op === 'literal') {
+    return typeof value.value === 'string'
   }
+
+  return value.op === 'field' && Boolean(value.name)
+}
+
+
+function buildCondition(node) {
+
+  if (node.type === 'group') {
+    if (node.operator !== 'and' && node.operator !== 'or') {
+      return null
+    }
+
+    // Recursively convert every child into a compiler-compatible node.
+    const conditions = node.children.map(buildCondition)
+
+    // An incomplete child makes the entire group incomplete.
+    if (conditions.length === 0 || conditions.includes(null)) {
+      return null
+    }
+
+    return {
+      op: node.operator,
+      conditions,
+    }
+  }
+
+  if (node.type !== 'condition' || !node.sourceField) {
+    return null
+  }
+
+  const source = {
+    op: 'field',
+    name: node.sourceField,
+  }
+
+  switch (node.operator) {
+    case 'is_null':
+      return {
+        op: 'is_null',
+        operand: source,
+      }
+
+    case 'equals':
+      if (!isValueReady(node.compareValue)) return null
+
+      return {
+        op: 'equals',
+        left: source,
+        right: node.compareValue,
+      }
+
+    default:
+      return null
+  }
+}
+
+
+function buildRule(group, { thenValue, elseValue }) {
+
+  if (!isValueReady(thenValue) || !isValueReady(elseValue)) {
+    return null
+  }
+
+  const when = buildCondition(group)
+
+  if (when === null) return null
 
   return {
     version: 1,
-    root: { op: 'if', when: condition, then: thenValue, else: elseValue },
+    root: {
+      op: 'if',
+      when,
+      then: thenValue,
+      else: elseValue,
+    },
   }
 }
 
@@ -105,10 +172,13 @@ export default function ConditionalEditor({ layerId, fields, onUseExpression, on
         throw new TypeError(`ConditionalEditor expected a field array; received: ${JSON.stringify(fields)}`)
   }
 
+  const [conditions, dispatch] = useReducer(
+    conditionReducer,
+    undefined,
+    createConditionState,
+  )
+
   const [draft, setDraft] = useState({
-    sourceField: '',
-    operator: 'equals',
-    compareValue: { op: 'literal', value: '' },
     thenValue: { op: 'literal', value: '' },
     elseValue: { op: 'literal', value: '' },
   })
@@ -117,28 +187,35 @@ export default function ConditionalEditor({ layerId, fields, onUseExpression, on
   const [error, setError] = useState('')
   const [previewing, setPreviewing] = useState(false)
 
-  const usedValues = [draft.thenValue, draft.elseValue]
-  if (draft.operator === 'equals') usedValues.push(draft.compareValue)
+  const rule = buildRule(conditions.root, draft)
+  const canPreview = rule !== null
 
-  const canPreview = Boolean(draft.sourceField) && usedValues.every(
-    node => node.op !== 'field' || node.name !== ''
-  )
+
+  function clearPreview() {
+    setPreview(null)
+    setError('')
+  }
+
+
+  function handleConditionAction(action) {
+    dispatch(action)
+    clearPreview()
+  }
+
 
   function updateDraft(key, value) {
     setDraft(previous => ({ ...previous, [key]: value }))
-    setPreview(null)
-    setError('')
+    clearPreview()
   }
 
   async function previewRule() {
     if (!canPreview || previewing) return
 
     setPreviewing(true)
-    setPreview(null)
-    setError('')
+    clearPreview()
 
     try {
-      const result = await qgisPreviewRule(layerId, buildRule(draft))
+      const result = await qgisPreviewRule(layerId, rule)
 
       if (result.error !== null) {
         throw new Error(result.error)
@@ -168,38 +245,12 @@ export default function ConditionalEditor({ layerId, fields, onUseExpression, on
       <fieldset disabled={previewing}>
         <legend>{labels.title}</legend>
 
-        <label>
-          {labels.sourceField}
-          <select
-            value={draft.sourceField}
-            onChange={event => updateDraft('sourceField', event.target.value)}
-          >
-            <option value="">{labels.chooseField}</option>
-            {fields.map(field => (
-              <option key={field.name} value={field.name}>{field.name}</option>
-            ))}
-          </select>
-        </label>
-
-        <label>
-          {labels.operator}
-          <select
-            value={draft.operator}
-            onChange={e => updateDraft('operator', e.target.value)}
-          >
-            <option value="equals">{labels.equals}</option>
-            <option value="is_null">{labels.isNull}</option>
-          </select>
-        </label>
-
-        {draft.operator === 'equals' && (
-          <RuleValueInput
-            label={labels.comparisonValue}
-            node={draft.compareValue}
-            fields={fields}
-            onChange={node => updateDraft('compareValue', node)}
-          />
-        )}
+        <ConditionGroup
+          group={conditions.root}
+          fields={fields}
+          ValueInput={RuleValueInput}
+          onAction={handleConditionAction}
+        />
 
         <RuleValueInput
           label={labels.then}
@@ -207,6 +258,7 @@ export default function ConditionalEditor({ layerId, fields, onUseExpression, on
           fields={fields}
           onChange={node => updateDraft('thenValue', node)}
         />
+        
         <RuleValueInput
           label={labels.otherwise}
           node={draft.elseValue}
