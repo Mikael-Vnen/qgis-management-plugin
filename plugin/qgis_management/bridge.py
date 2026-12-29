@@ -1,10 +1,24 @@
+import typing
 from functools import wraps
 from traceback import format_exc
+from .rule_compiler import p_preview_rule
+from .field_settings import (
+    ManagementError,
+    SettingsResult,
+    p_read_field_setting,
+    p_read_layer_setting,
+    p_read_project_crs,
+    p_set_field_default,
+    require_vector_layer,
+)
 
 from qgis.PyQt.QtCore import (
     QObject, 
     pyqtSlot
 )
+from qgis.PyQt import sip
+from qgis.PyQt.QtWidgets import QApplication
+from qgis.gui import QgsAttributeForm
 
 from qgis.core import (
     Qgis,
@@ -17,17 +31,7 @@ from qgis.utils import (
     reloadPlugin
 )
 
-from .field_settings import (
-    ManagementError,
-    SettingsResult,
-    p_read_field_setting,
-    p_read_layer_setting,
-    p_read_project_crs,
-    p_set_field_default,
-    require_vector_layer,
-)
 
-from .rule_compiler import p_preview_rule
 
 
 def require_project() -> QgsProject:
@@ -39,7 +43,33 @@ def require_project() -> QgsProject:
 
     return project
 
-project = require_project()
+
+def has_open_attribute_form(layer_id: str) -> bool:
+
+    if not isinstance(QApplication.instance(), QApplication):
+        return False
+
+    # The QGIS stubs omit the SIP metaclass of QgsAttributeForm.
+    form_type = typing.cast(sip.wrappertype, QgsAttributeForm)
+
+    # A hidden form inside an attribute table can still
+    # receive field updates.
+    for widget in QApplication.allWidgets():
+
+        # Qt can expose a native QgsAttributeForm as a plain QWidget.
+        if not widget.inherits("QgsAttributeForm"):
+            continue
+
+        form = sip.cast(widget, form_type)
+
+        if isinstance(form, QgsAttributeForm):
+            layer = form.layer()
+
+            if layer is not None and layer.id() == layer_id:
+                return True
+
+    return False
+
 
 def handle_bridge_errors(slot):
 
@@ -115,6 +145,10 @@ class ProjectBridge(QObject):
     ) -> SettingsResult:
         
         project = require_project()
+
+        if has_open_attribute_form(layer_id):
+            raise ManagementError("layer.attributeFormOpen")
+
         return p_set_field_default(
             project,
             layer_id,
