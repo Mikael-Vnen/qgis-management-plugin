@@ -1,16 +1,18 @@
 const labels = {
-  conditions: 'Conditions',
-  match: 'Match',
-  all: 'All conditions (AND)',
-  any: 'Any condition (OR)',
-  field: 'Field',
-  chooseField: 'Select a field…',
-  operator: 'Operator',
-  equals: 'equals',
-  isNull: 'is NULL',
-  compareValue: 'Compare with',
   addCondition: 'Add condition',
   addGroup: 'Add group',
+  all: 'All conditions (AND)',
+  any: 'Any condition (OR)',
+  chooseField: 'Select a field…',
+  conditions: 'Conditions',
+  compareValue: 'Compare with',
+  equals: 'equals',
+  field: 'Field',
+  isEmpty: 'is empty',
+  isNull: 'is NULL',
+  isNullOrEmpty: 'is NULL or empty',
+  match: 'Match',
+  operator: 'Operator',
   removeCondition: 'Remove condition',
   removeGroup: 'Remove group',
 }
@@ -53,6 +55,8 @@ function ConditionRow({ condition, fields, ValueInput, onAction }) {
         >
           <option value="equals">{labels.equals}</option>
           <option value="is_null">{labels.isNull}</option>
+          <option value="is_empty">{labels.isEmpty}</option>
+          <option value="is_null_or_empty">{labels.isNullOrEmpty}</option>
         </select>
       </label>
 

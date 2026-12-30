@@ -67,11 +67,29 @@ function buildCondition(node) {
     name: node.sourceField,
   }
 
+  const nullCheck = {
+    op: 'is_null',
+    operand: source,
+  }
+
+  const emptyCheck = {
+    op: 'equals',
+    left: source,
+    right: { op: 'literal', value: '' },
+  }
+
   switch (node.operator) {
     case 'is_null':
+      return nullCheck
+
+    case 'is_empty':
+      return emptyCheck
+
+    case 'is_null_or_empty':
+      // Keep the OR together even when the parent group uses AND.
       return {
-        op: 'is_null',
-        operand: source,
+        op: 'or',
+        conditions: [nullCheck, emptyCheck],
       }
 
     case 'equals':
